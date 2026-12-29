@@ -1,4 +1,6 @@
-# Blood Desk 0.2.0 (pratinjau)
+# Blood Desk 0.2.1 (pratinjau)
+
+Versi 0.2.1 memperbaiki pembacaan status `loginctl` di Ubuntu dan balasan SSH di Windows. Untuk memperbarui 0.2.0, pasang `.deb` baru dengan `sudo apt install ./blood-desk-host_0.2.1_amd64.deb`, lalu buka klien baru di Windows. Pertahankan kunci yang sudah dipasangkan. Pastikan `AllowUsers` merujuk ke pemilik desktop, bukan `root`.
 
 Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire dan GStreamer mengirim bingkai JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
@@ -34,7 +36,7 @@ Salin **hanya `blood_desk.pub`** ke folder home Ubuntu lewat media tepercaya. Ca
 Letakkan paket `.deb` di folder aktif terminal. Ketergantungan `openssh-server` dapat mengaktifkan SSH umum di port 22 pada instalasi baru. Periksa kebijakan firewall sebelum memasang. Blood Desk hanya memerlukan port TCP 48222. Bila SSH umum belum terpasang dan tidak diperlukan, cegah aktivasi otomatis dengan `sudo systemctl mask ssh.socket ssh.service` sebelum memasang. Jangan lakukan ini bila layanan tersebut sedang digunakan.
 
 ```bash
-sudo apt install ./blood-desk-host_0.2.0_amd64.deb
+sudo apt install ./blood-desk-host_0.2.1_amd64.deb
 ssh-keygen -lf "$HOME/blood_desk.pub"
 ```
 
@@ -43,6 +45,9 @@ Cocokkan sidik jari dengan yang tampil di Windows. Pastikan berkas berisi tepat 
 ```bash
 PEERS='192.168.1.25 100.100.1.25'
 ACCOUNT=$(id -un)
+if [ "$(id -u)" = 0 ]; then
+    echo 'Keluar dari shell root lalu jalankan ulang dari terminal akun desktop.'
+else
 ALLOW=''
 NETWORKS=''
 for IP in $PEERS; do
@@ -56,6 +61,7 @@ printf '[Service]\nIPAddressAllow=%s\n' "$NETWORKS" | sudo tee /etc/systemd/syst
 sudo ssh-keygen -A
 sudo install -d -m 0755 /run/sshd
 sudo /usr/sbin/sshd -t -f /etc/blood-desk/sshd_config
+fi
 ```
 
 Jika validasi `sshd -t` berhasil tanpa pesan kesalahan, lanjutkan:

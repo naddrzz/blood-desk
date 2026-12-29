@@ -1,5 +1,12 @@
 namespace desk
 
+test "SSH captures host status, file data and upload acknowledgements" {
+    let p = Peer { user: "demo", ip: "192.168.1.25", home: r"C:\Users\demo" }
+    for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop"] {
+        assert ssh(p,op).stdout == .Capture
+    }
+}
+
 test "keep the latest five activities without connection details" {
     let rows: Vec<str> = []
     for i in 1..8u64 { remember(mut rows,"Operasi $i") }

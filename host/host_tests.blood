@@ -1,5 +1,30 @@
 namespace host
 
+layer SeatFixture: std.sys.Process {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        assert cmd.program == "/usr/bin/loginctl"
+        let answer = if cmd.args == ["show-seat", "seat0", "--property=ActiveSession", "--value"] {
+            "1\n"
+        } else {
+            assert cmd.args == ["show-session", "1"]
+            "Class=user\nUser=1000\nSeat=seat0\nType=wayland\nActive=yes\nRemote=no\nLockedHint=no\n"
+        }
+        std.sys.Output { status: .Code { code: 0 }, stdout: if cmd.stdout == .Capture { answer } else { "" }, stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { fail std.sys.io(.NotFound, "") }
+    fn pid() -> u32 { 1 }
+    fn kill(pid: u64, sig: i32) fails { std.os.Errno } { fail std.os.Errno { code: std.os.ESRCH } }
+    fn ignore_sigpipe() {}
+    fn exit(code: u8) {}
+}
+
+test "read both loginctl outputs for the active desktop owner" {
+    provide { SeatFixture } {
+        assert status(1000)? == "READY"
+        assert status(0)? == "DENIED"
+    }
+}
+
 test "full output pipe does not mask incoming input" {
     provide { Media } {
         let fds = Vec.filled<i32>(2,0)

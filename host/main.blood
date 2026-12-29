@@ -1,11 +1,17 @@
 namespace host
 
+fn loginctl(args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("/usr/bin/loginctl")
+    cmd.args = args.clone()
+    cmd.timeout_ns = 5000000000
+    std.sys.Process.run(cmd)?.stdout
+}
+
 fn status(uid: u32) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let seat = std.sys.Process.run(std.sys.argv_command(["/usr/bin/loginctl", "show-seat", "seat0", "--property=ActiveSession", "--value"]))?
-    let id = seat.stdout.trim()
+    let id = loginctl(["show-seat", "seat0", "--property=ActiveSession", "--value"])?.trim()
     if id.is_empty() { return "NO_SEAT" }
-    let session = std.sys.Process.run(std.sys.argv_command(["/usr/bin/loginctl", "show-session", id]))?
-    console(session.stdout,uid)
+    let session = loginctl(["show-session", id])?
+    console(session,uid)
 }
 
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
