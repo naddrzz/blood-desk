@@ -1,0 +1,108 @@
+namespace host
+
+@derive(Copy) @repr(C) struct PollFd { fd: i32 = 0, events: i16 = 1, returned: i16 = 0 }
+
+extern service Media {
+    fn init(argc: u64, argv: u64) = "gst_init"
+    fn parse(line: std.ffi.CStr, mut error: u64) -> u64 = "gst_parse_launch"
+    fn sink(p: u64, name: std.ffi.CStr) -> u64 = "gst_bin_get_by_name"
+    fn state(p: u64, state: i32) -> i32 = "gst_element_set_state"
+    fn pull(sink: u64, timeout: u64) -> u64 = "gst_app_sink_try_pull_sample"
+    fn eos(sink: u64) -> i32 = "gst_app_sink_is_eos"
+    fn buffer(sample: u64) -> u64 = "gst_sample_get_buffer"
+    fn size(buf: u64) -> u64 = "gst_buffer_get_size"
+    fn extract(buf: u64, offset: u64, @ptr mut data: [u8], size: u64) -> u64 = "gst_buffer_extract"
+    fn free(sample: u64) = "gst_sample_unref"
+    fn poll(mut fd: PollFd, count: u64, ms: i32) -> i32 = "poll"
+    fn read(fd: i32, @ptr mut data: [u8], size: u64) -> i64 = "read"
+    fn caps(sample: u64) -> u64 = "gst_sample_get_caps"
+    fn info(caps: u64, index: u32) -> u64 = "gst_caps_get_structure"
+    fn integer(info: u64, key: std.ffi.CStr, mut value: i32) -> i32 = "gst_structure_get_int"
+}
+
+fn word(v: [u8], i: u64) -> u32 {
+    v[i].to_u32() | (v[i+1].to_u32() << 8) | (v[i+2].to_u32() << 16) | (v[i+3].to_u32() << 24)
+}
+
+fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut pos: u64) -> bool needs { Portal, Media } {
+    let fd = PollFd {}
+    for _i in 0..64u64 {
+        let rc = Media.poll(mut fd, 1, 0)
+        if rc == 0 { return true }
+        if rc < 0 { return false }
+        let n = Media.read(0, mut data[pos..12], 12-pos)
+        if n <= 0 { return false }
+        pos += n.to_u64()
+        if pos < 12 { continue }
+        pos = 0
+        let kind = word(data,0)
+        let a = word(data,4)
+        let b = word(data,8)
+        if !valid_event(kind,a,b) { return false }
+        match kind {
+            1 => Portal.position(s,node,a.to_f64()*(w-1).to_f64()/65535.0,b.to_f64()*(h-1).to_f64()/65535.0)
+            2 => Portal.button(s,a.to_i32(),b.to_i32())
+            3 => Portal.key(s,0,a.to_i32(),b.to_i32())
+            4 => Portal.scroll(s,1,if a == 1 { -1 } else { 1 })
+            _ => return false
+        }
+    }
+    true
+}
+
+fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Media, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let s = screen.session
+    Media.init(0,0)
+    let err = 0u64
+    let pipe = provide { std.mem.Arena } {
+        let line = "$source ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! video/x-raw,format=Y444 ! jpegenc quality=93 ! appsink name=frames sync=false max-buffers=1 drop=true"
+        Media.parse(std.ffi.CStr.from_str(line)?, mut err)
+    }
+    if pipe == 0 { return 5 }
+    defer Portal.release(pipe)
+    if err != 0 { return 5 }
+    let sink = Media.sink(pipe,c"frames")
+    if sink == 0 { return 5 }
+    defer Portal.release(sink)
+    if Media.state(pipe,4) == 0 { return 5 }
+    defer { let _ = Media.state(pipe,1) }
+    let pos = 0u64
+    let data = Vec.filled<u8>(12,0)
+    let w = 0i32
+    let h = 0i32
+    let sent = 0u64
+    let frame = std.bytes.Bytes.new()
+    let pixels: Vec<u8> = []
+    let _ = Portal.alarm(20)
+    loop {
+        if s != 0 {
+            while Portal.pump(0,0) != 0 {}
+            if Portal.state(s) != 1 { return 3 }
+            let width = if screen.width > 0 { screen.width } else { w }
+            let height = if screen.height > 0 { screen.height } else { h }
+            if w > 0 && !input(s,screen.node,width,height,mut data.items.slice_mut(0,12),mut pos) { return 0 }
+        }
+        let sample = Media.pull(sink,4000000)
+        if sample == 0 {
+            if Media.eos(sink) != 0 { return 5 }
+            continue
+        }
+        defer Media.free(sample)
+        let info = Media.info(Media.caps(sample),0)
+        if Media.integer(info,c"width",mut w) == 0 || Media.integer(info,c"height",mut h) == 0 { return 5 }
+        let buf = Media.buffer(sample)
+        let len = Media.size(buf)
+        if len == 0 || len > 16777216 { return 5 }
+        frame.clear()
+        frame.push_u32_le(len.to_u32())
+        frame.push_u32_le(w.to_u32())
+        frame.push_u32_le(h.to_u32())
+        if sent == 0 { let _ = Portal.alarm(0) }
+        if pixels.len() < len { pixels = Vec.filled<u8>(len+8192,0) }
+        if Media.extract(buf,0,mut pixels.items.slice_mut(0,len),len) != len { return 5 }
+        std.sys.Stdio.write_out(frame.view_of())?
+        std.sys.Stdio.write_out(pixels[0..len])?
+        sent += 1
+        if sent == limit { return 0 }
+    }
+}

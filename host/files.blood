@@ -1,0 +1,44 @@
+namespace host
+
+fn filename(name: str) -> bool {
+    if name.is_empty() || name.len() > 240 || name.starts_with(".") || name.trim() != name { return false }
+    for c in name.chars() {
+        if c < 32 || c == 127 || c == '/' || c == '\\' || c == ':' { return false }
+    }
+    true
+}
+
+fn transfer(home: str, cmd: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if !home.starts_with("/") { return 1 }
+    let dir = std.path.join(home,"BloodDesk")
+    std.sys.Fs.make_dir_all(dir)?
+    if std.sys.Fs.stat(dir)?.kind != .Dir { return 1 }
+    if cmd == "list" {
+        for f in std.sys.Fs.list(dir)? {
+            if f.kind == .File && filename(f.name) { std.sys.Stdio.write_out("${f.name}\n")? }
+        }
+        return 0
+    }
+    if cmd.starts_with("get ") && filename(cmd[4..]) {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(dir,cmd[4..].clone()),67108864)?
+        std.sys.Stdio.write_out(bytes.view_of())?
+        return 0
+    }
+    if !cmd.starts_with("put ") { return 1 }
+    let sep = cmd.find_from(" ",4) ?? 0
+    if sep <= 4 || !filename(cmd[sep+1..]) { return 1 }
+    let size = std.num.parse_u64(cmd[4..sep]) ?? std.u64.MAX
+    if size > 67108864 { return 1 }
+    let bytes = std.sys.Stdio.read_all_bytes(67108865)?
+    if bytes.len() != size { return 1 }
+    let path = std.path.join(dir,cmd[sep+1..].clone())
+    let fd = std.sys.Fs.open(path,.CreateNew)?
+    let write = try std.sys.Fs.write_all(fd,bytes.view_of())
+    let close = try std.sys.Fs.close(move fd)
+    if write.is_err() || close.is_err() {
+        std.sys.Fs.remove(path)?
+        return 1
+    }
+    std.sys.Stdio.write_out("OK\n")?
+    0
+}

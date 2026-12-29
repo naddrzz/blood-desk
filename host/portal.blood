@@ -1,0 +1,98 @@
+namespace host
+
+extern service Portal {
+    fn uid() -> u32 = "getuid"
+    fn set_env(name: std.ffi.CStr, value: std.ffi.CStr, replace: i32) -> i32 = "setenv"
+    fn alarm(seconds: u32) -> u32 = "alarm"
+    fn create() -> u64 = "xdp_portal_new"
+    fn request(p: u64, devices: i32, sources: i32, flags: i32, cursor: i32, cancel: u64, cb: std.ffi.CFn<u64>, data: u64) = "xdp_portal_create_remote_desktop_session"
+    fn finish(p: u64, result: u64, err: u64) -> u64 = "xdp_portal_create_remote_desktop_session_finish"
+    fn start(s: u64, parent: u64, cancel: u64, cb: std.ffi.CFn<u64>, data: u64) = "xdp_session_start"
+    fn started(s: u64, result: u64, err: u64) -> i32 = "xdp_session_start_finish"
+    fn state(s: u64) -> i32 = "xdp_session_get_session_state"
+    fn devices(s: u64) -> u32 = "xdp_session_get_devices"
+    fn streams(s: u64) -> u64 = "xdp_session_get_streams"
+    fn pipewire(s: u64) -> i32 = "xdp_session_open_pipewire_remote"
+    fn close(s: u64) = "xdp_session_close"
+    fn position(s: u64, node: u32, x: f64, y: f64) = "xdp_session_pointer_position"
+    fn button(s: u64, code: i32, down: i32) = "xdp_session_pointer_button"
+    fn key(s: u64, sym: i32, code: i32, down: i32) = "xdp_session_keyboard_key"
+    fn scroll(s: u64, axis: i32, steps: i32) = "xdp_session_pointer_axis_discrete"
+    fn pump(ctx: u64, wait: i32) -> i32 = "g_main_context_iteration"
+    fn retain(obj: u64) -> u64 = "g_object_ref"
+    fn release(obj: u64) = "g_object_unref"
+    fn set(obj: u64, key: std.ffi.CStr, data: u64) = "g_object_set_data"
+    fn get(obj: u64, key: std.ffi.CStr) -> u64 = "g_object_get_data"
+    fn count(v: u64) -> u64 = "g_variant_n_children"
+    fn child(v: u64, index: u64) -> u64 = "g_variant_get_child_value"
+    fn number(v: u64) -> u32 = "g_variant_get_uint32"
+    fn lookup(v: u64, key: std.ffi.CStr, expected: u64) -> u64 = "g_variant_lookup_value"
+    fn signed(v: u64) -> i32 = "g_variant_get_int32"
+    fn free(v: u64) = "g_variant_unref"
+    @c_symbol("desk_ready") fn callback() -> std.ffi.CFn<u64>
+}
+
+@c_fn("desk_ready")
+fn ready(obj: u64, result: u64, _data: u64) {
+    provide { Portal } { Portal.set(obj, c"desk-result", Portal.retain(result)) }
+}
+
+fn wait_for(obj: u64) -> u64 needs { Portal } {
+    loop {
+        let res = Portal.get(obj, c"desk-result")
+        if res != 0 {
+            Portal.set(obj, c"desk-result", 0)
+            return res
+        }
+        let _ = Portal.pump(0, 1)
+    }
+}
+
+@derive(Copy) struct Screen { session: u64 = 0, node: u32 = 0, width: i32 = 0, height: i32 = 0 }
+
+fn logical_size(s: u64, node: u32, stream: u64) -> Screen needs { Portal } {
+    let props = Portal.child(stream,1)
+    defer Portal.free(props)
+    let size = Portal.lookup(props,c"size",0)
+    if size == 0 { return Screen { session: s, node: node } }
+    defer Portal.free(size)
+    let x = Portal.child(size,0)
+    defer Portal.free(x)
+    let y = Portal.child(size,1)
+    defer Portal.free(y)
+    Screen { session: s, node: node, width: Portal.signed(x), height: Portal.signed(y) }
+}
+
+fn share(uid: u32) -> u8 needs { Portal, Media, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    provide { std.mem.Arena } {
+        let bus = std.ffi.CStr.from_str("unix:path=/run/user/$uid/bus")?
+        if Portal.set_env(c"DBUS_SESSION_BUS_ADDRESS", bus, 1) != 0 { return 2 }
+    }
+    let _ = Portal.alarm(90)
+    let p = Portal.create()
+    if p == 0 { return 2 }
+    defer Portal.release(p)
+    Portal.request(p, 3, 1, 0, 2, 0, Portal.callback(), 0)
+    let created = wait_for(p)
+    let s = Portal.finish(p, created, 0)
+    Portal.release(created)
+    if s == 0 { return 3 }
+    defer Portal.release(s)
+    defer Portal.close(s)
+    Portal.start(s, 0, 0, Portal.callback(), 0)
+    let result = wait_for(s)
+    let ok = Portal.started(s, result, 0)
+    Portal.release(result)
+    let _ = Portal.alarm(0)
+    if ok == 0 || (Portal.devices(s) & 3) != 3 { return 3 }
+    let list = Portal.streams(s)
+    if list == 0 || Portal.count(list) != 1 { return 4 }
+    let stream = Portal.child(list, 0)
+    defer Portal.free(stream)
+    let id = Portal.child(stream, 0)
+    defer Portal.free(id)
+    let node = Portal.number(id)
+    let fd = Portal.pipewire(s)
+    if fd < 0 { return 4 }
+    broadcast(logical_size(s,node,stream), "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
+}

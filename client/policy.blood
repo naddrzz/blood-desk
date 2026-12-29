@@ -1,0 +1,64 @@
+namespace desk
+
+fn word(v: [u8], i: u64) -> u32 {
+    v[i].to_u32() | (v[i+1].to_u32() << 8) | (v[i+2].to_u32() << 16) | (v[i+3].to_u32() << 24)
+}
+
+fn frame_size(v: [u8]) -> u64 {
+    if v.len() < 12 { return 0 }
+    let size = word(v,0).to_u64()
+    let w = word(v,4)
+    let h = word(v,8)
+    if size == 0 || size > 16777216 || w == 0 || w > 8192 || h == 0 || h > 8192 { return std.u64.MAX }
+    if v.len() < size+12 { return 0 }
+    size+12
+}
+
+fn safe(name: str) -> bool {
+    if name.is_empty() || name.len() > 240 || name.starts_with(".") || name.ends_with(".") || name.trim() != name { return false }
+    for c in name.chars() {
+        if c < 32 || c == 127 || c == '/' || c == '\\' || c == ':' || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*' { return false }
+    }
+    let base = std.text.lower(name.split(".")[0].trim())
+    for reserved in ["con", "prn", "aux", "nul", "conin$", "conout$"] {
+        if base == reserved { return false }
+    }
+    if base.starts_with("com") || base.starts_with("lpt") {
+        for suffix in ["0","1","2","3","4","5","6","7","8","9","¹","²","³"] {
+            if base[3..] == suffix { return false }
+        }
+    }
+    true
+}
+
+fn route(ip: str) -> str {
+    let parts = ip.split(".")
+    if parts.len() != 4 { return "" }
+    let octets: Vec<u64> = []
+    for p in parts {
+        let n = std.num.parse_u64(p) ?? 256
+        if n > 255 || "$n" != p { return "" }
+        octets.push(n)
+    }
+    let a = octets[0]
+    let b = octets[1]
+    if a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) { return "LAN" }
+    if a == 100 && b >= 64 && b <= 127 { return "Tailscale" }
+    ""
+}
+
+fn account(s: str) -> bool {
+    if s.is_empty() || s.len() > 32 || s.starts_with("-") { return false }
+    for c in s.chars() {
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') { return false }
+    }
+    true
+}
+
+@derive(Copy) struct Rect { x: i32, y: i32, w: i32, h: i32 }
+
+fn fit(sw: i32, sh: i32, w: i32, h: i32) -> Rect {
+    let width = std.num.min(w, h * sw / sh)
+    let height = std.num.min(h, w * sh / sw)
+    Rect { x: (w-width)/2, y: (h-height)/2, w: width, h: height }
+}

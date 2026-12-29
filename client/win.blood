@@ -1,0 +1,99 @@
+namespace desk
+
+@derive(Copy) @repr(C) struct Message {
+    window: u64 = 0, id: u32 = 0, param: u64 = 0, data: u64 = 0,
+    time: u32 = 0, x: i32 = 0, y: i32 = 0, reserved: u32 = 0
+}
+
+@repr(C) struct Class {
+    size: u32 = 80, style: u32 = 3, proc: u64, extra: u64 = 0,
+    instance: u64, icon: u64 = 0, cursor: u64, brush: u64 = 6,
+    menu: u64 = 0, name: u64, small: u64 = 0
+}
+
+@derive(Copy) @repr(C) struct Bounds { l: i32 = 0, t: i32 = 0, w: i32 = 0, h: i32 = 0 }
+@derive(Copy) @repr(C) struct Startup { version: u64 = 1, callback: u64 = 0, options: u64 = 0 }
+
+extern service Win {
+    fn module(name: u64) -> u64 = "GetModuleHandleA"
+    fn executable(inst: u64, @ptr mut path: [u8], len: u32) -> u32 = "GetModuleFileNameA"
+    fn cursor(inst: u64, id: u64) -> u64 = "LoadCursorA"
+    fn register(cls: Class) -> u16 = "RegisterClassExA"
+    @c_symbol("desk_proc") fn callback() -> std.ffi.CFn<u64>
+    fn default_proc(w: u64, msg: u32, a: u64, b: u64) -> u64 = "DefWindowProcA"
+    fn create(ex: u32, cls: std.ffi.CStr, title: std.ffi.CStr, style: u32, x: i32, y: i32, width: i32, height: i32, owner: u64, menu: u64, inst: u64, data: u64) -> u64 = "CreateWindowExA"
+    fn destroy(w: u64) -> i32 = "DestroyWindow"
+    fn id(w: u64) -> i32 = "GetDlgCtrlID"
+    fn brush(n: i32) -> u64 = "GetStockObject"
+    fn bg(dc: u64, color: u32) -> u32 = "SetBkColor"
+    fn ink(dc: u64, color: u32) -> u32 = "SetTextColor"
+    fn fill(dc: u64, color: u32) -> u32 = "SetDCBrushColor"
+    fn title(w: u64, text: std.ffi.CStr) -> i32 = "SetWindowTextA"
+    fn content(w: u64, @ptr mut text: [u8], size: i32) -> i32 = "GetWindowTextA"
+    fn font(height: i32, width: i32, esc: i32, angle: i32, weight: i32, italic: u32, underline: u32, strike: u32, charset: u32, out: u32, clip: u32, quality: u32, family: u32, face: std.ffi.CStr) -> u64 = "CreateFontA"
+    fn delete(obj: u64) -> i32 = "DeleteObject"
+    fn send(w: u64, msg: u32, a: u64, b: u64) -> u64 = "SendMessageA"
+    fn post(w: u64, msg: u32, a: u64, b: u64) -> i32 = "PostMessageA"
+    fn get(mut m: Message, w: u64, low: u32, high: u32) -> i32 = "GetMessageA"
+    fn peek(mut m: Message, w: u64, low: u32, high: u32, remove: u32) -> i32 = "PeekMessageA"
+    fn dialog(w: u64, mut m: Message) -> i32 = "IsDialogMessageA"
+    fn translate(m: Message) -> i32 = "TranslateMessage"
+    fn dispatch(m: Message) -> u64 = "DispatchMessageA"
+    fn confirm(w: u64, msg: std.ffi.CStr, title: std.ffi.CStr, flags: u32) -> i32 = "MessageBoxA"
+    fn focus(w: u64) -> u64 = "SetFocus"
+    fn active() -> u64 = "GetForegroundWindow"
+    fn drag(w: u64, enable: i32) = "DragAcceptFiles"
+    fn path(drop: u64, i: u32, @ptr mut dst: [u8], len: u32) -> u32 = "DragQueryFileA"
+    fn finish(drop: u64) = "DragFinish"
+    fn bounds(w: u64, mut rect: Bounds) -> i32 = "GetClientRect"
+    fn ticks() -> u64 = "GetTickCount64"
+    fn startup(mut token: u64, args: Startup, output: u64) -> i32 = "GdiplusStartup"
+    fn shutdown(token: u64) = "GdiplusShutdown"
+    fn stream(@ptr data: [u8], len: u32) -> u64 = "SHCreateMemStream"
+    fn free_stream(mut stream: u64) = "IUnknown_AtomicRelease"
+    fn load(stream: u64, mut image: u64) -> i32 = "GdipLoadImageFromStream"
+    fn dispose(image: u64) -> i32 = "GdipDisposeImage"
+    fn dc(w: u64) -> u64 = "GetDC"
+    fn free_dc(w: u64, dc: u64) -> i32 = "ReleaseDC"
+    fn graphics(dc: u64, mut g: u64) -> i32 = "GdipCreateFromHDC"
+    fn clear(g: u64, color: u32) -> i32 = "GdipGraphicsClear"
+    fn draw(g: u64, image: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "GdipDrawImageRectI"
+    fn end(g: u64) -> i32 = "GdipDeleteGraphics"
+}
+
+@c_fn("desk_proc")
+fn procedure(w: u64, msg: u32, a: u64, b: u64) -> u64 {
+    provide { Win } {
+        if msg == 312 {
+            let id = Win.id(b)
+            let color = if id == 111 { 0x3130bc } else if id == 112 { 0xfaf6f5 } else { 0xffffff }
+            let _ = Win.bg(a,color)
+            let _ = Win.fill(a,color)
+            let _ = Win.ink(a,if id == 111 { 0xffffff } else if id == 113 { 0x3931ab } else { 0x372921 })
+            return Win.brush(18)
+        }
+        if msg == 273 || msg == 563 || msg == 16 {
+            let _ = Win.post(w,32768+msg,a,b)
+            return 0
+        }
+        Win.default_proc(w,msg,a,b)
+    }
+}
+
+fn register() -> bool needs { Win } {
+    let cls = Class { proc: Win.callback().raw(), instance: Win.module(0), cursor: Win.cursor(0,32512), name: c"BloodDesk".as_ptr() }
+    Win.register(cls) != 0
+}
+
+fn text(w: u64, value: str) needs { Win } {
+    provide { std.mem.Arena } {
+        let s = std.ffi.CStr.from_str(value) ?? c"Input tidak valid"
+        let _ = Win.title(w,s)
+    }
+}
+
+fn value(w: u64) -> str needs { Win } {
+    let data = Vec.filled<u8>(256,0)
+    let n = Win.content(w,mut data.items.slice_mut(0,256),256)
+    std.text.from_utf8_slice(data[0..n.to_u64()]) ?? ""
+}

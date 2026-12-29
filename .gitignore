@@ -1,0 +1,8 @@
+/dist/
+*.exe
+*.pdb
+*.key
+*.local
+target/
+.blood/
+.worktrees/

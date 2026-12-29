@@ -1,0 +1,18 @@
+[Unit]
+Description=Blood Desk authenticated console (OpenSSH transport)
+After=network.target sshd-keygen.service
+ConditionPathExists=/etc/blood-desk/authorized_keys
+ConditionPathExists=/etc/systemd/system/blood-desk.service.d/peers.conf
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/install -d -m 0755 /run/sshd
+ExecStartPre=/usr/sbin/sshd -t -f /etc/blood-desk/sshd_config
+ExecStart=/usr/sbin/sshd -D -e -f /etc/blood-desk/sshd_config
+Restart=on-failure
+RestartSec=5
+UMask=0077
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target

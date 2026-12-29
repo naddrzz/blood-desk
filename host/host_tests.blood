@@ -1,0 +1,48 @@
+namespace host
+
+test "decode three little endian words from Windows" {
+    let bytes: Vec<u8> = [2,0,0,0,16,1,0,0,1,0,0,0]
+    assert word(bytes,0) == 2
+    assert word(bytes,4) == 272
+    assert word(bytes,8) == 1
+}
+
+test "file transfers preserve binary data and reject overwrites" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed(b"a\x00b")
+        assert transfer("/home/demo", "put 3 ok.bin")? == 0
+        assert std.sys.Fs.read("/home/demo/BloodDesk/ok.bin")? == [97u8,0u8,98u8]
+        std.sys.Stdio.Capture.feed(b"abc")
+        assert (try transfer("/home/demo", "put 3 ok.bin")).is_err()
+        assert std.sys.Fs.read("/home/demo/BloodDesk/ok.bin")? == [97u8,0u8,98u8]
+    }
+}
+
+test "transfer accepts only a single safe filename" {
+    for bad in ["../.ssh", "a/b", ".bashrc", "C:temp", "example\nfile", "..", ""] {
+        assert !filename(bad)
+    }
+    assert filename("foto 1.png")
+}
+
+test "GDM is distinct from the signed-in physical session" {
+    assert console("Class=greeter\nActive=yes\n", 1000) == "GDM"
+    assert console("Class=user\nUser=1000\nSeat=seat0\nType=wayland\nActive=yes\nRemote=no\nLockedHint=no\n", 1000) == "READY"
+}
+
+test "deny locked, unknown and other accounts" {
+    let p = "Class=user\nUser=1000\nSeat=seat0\nType=wayland\nActive=yes\nRemote=no\n"
+    assert console("${p}LockedHint=yes", 1000) == "LOCKED"
+    assert console("${p}LockedHint=no", 1001) == "DENIED"
+    assert console(p, 1000) == "DENIED"
+    assert console("", 1000) == "DENIED"
+}
+
+test "only process known input ranges" {
+    assert valid_event(1, 65535, 0)
+    assert !valid_event(1, 65536, 0)
+    assert !valid_event(2, 0, 1)
+    assert valid_event(2, 272, 1)
+    assert !valid_event(3, 42, 2)
+    assert !valid_event(88, 0, 0)
+}

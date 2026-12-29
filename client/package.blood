@@ -1,0 +1,8 @@
+Package {
+    name: "desk"
+    entry: "desk.main"
+    ffi: Ffi {
+        symbols: ["desk_proc", "Get*", "RegisterClassExA", "DefWindowProcA", "CreateWindowExA", "Set*", "SendMessageA", "PostMessageA", "TranslateMessage", "DispatchMessageA", "Is*", "PeekMessageA", "DestroyWindow", "EnableWindow", "DeleteObject", "CreateFontA", "MessageBoxA", "ReleaseDC", "ReleaseCapture", "Gdip*", "SHCreateMemStream", "IUnknown_AtomicRelease", "Drag*", "LoadCursorA", "Sleep"]
+        windows: Link { libs: ["user32", "gdi32", "gdiplus", "shlwapi", "shell32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    }
+}

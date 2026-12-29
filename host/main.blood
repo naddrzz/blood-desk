@@ -1,0 +1,37 @@
+namespace host
+
+fn status(uid: u32) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let seat = std.sys.Process.run(std.sys.argv_command(["/usr/bin/loginctl", "show-seat", "seat0", "--property=ActiveSession", "--value"]))?
+    let id = seat.stdout.trim()
+    if id.is_empty() { return "NO_SEAT" }
+    let session = std.sys.Process.run(std.sys.argv_command(["/usr/bin/loginctl", "show-session", id]))?
+    console(session.stdout,uid)
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    if false { ready(0,0,0) }
+    provide { std.sys.Host, Portal, Media } {
+        let uid = Portal.uid()
+        let cmd = std.sys.Env.var("SSH_ORIGINAL_COMMAND") ?? "status"
+        if std.sys.Env.arg(0) == .Some("--test-frame") {
+            return broadcast(Screen {},"videotestsrc num-buffers=1 ! video/x-raw,width=1280,height=720",1)?
+        }
+        if uid != 0 && (cmd == "list" || cmd.starts_with("put ") || cmd.starts_with("get ")) {
+            return transfer(std.sys.Env.var("HOME") ?? "", cmd)?
+        }
+        let state = status(uid) ?? "NO_SEAT"
+        if cmd == "status" {
+            std.sys.Stdio.write_out("$state\n")?
+            return 0
+        }
+        if uid == 0 { return 1 }
+        if cmd == "reboot" || cmd == "poweroff" {
+            let power = std.sys.argv_command(["/usr/bin/systemctl", "--no-ask-password", cmd.clone()])
+            let done: Option<std.sys.Output> = try std.sys.Process.run(power)
+            if done.is_some() { return 0 }
+            return 6
+        }
+        if cmd == "desktop" && state == "READY" { return share(uid)? }
+        1
+    }
+}

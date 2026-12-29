@@ -1,0 +1,54 @@
+namespace desk
+
+test "both paths use key-only noninteractive SSH and the same pinned host" {
+    for ip in ["10.0.0.12", "100.70.0.12"] {
+        let cmd = ssh(Peer { user: "ubuntu", ip: ip.clone(), home: r"C:\Users\tester" },"desktop")
+        for arg in ["-oStrictHostKeyChecking=yes", "-oBatchMode=yes", "-oHostKeyAlias=blood-desk", "ubuntu@$ip", "desktop"] {
+            assert cmd.args.contains(arg)
+        }
+    }
+}
+
+test "extended scancodes distinguish arrows and keypad" {
+    assert scancode(0x1480000) == 103
+    assert scancode(0x480000) == 72
+    assert scancode(0x11d0000) == 97
+    assert scancode(0x1ff0000) == 0
+}
+
+test "wait for complete frames and reject oversized headers" {
+    assert frame_size([1,0]) == 0
+    assert frame_size([1,0,0,0,2,0,0,0,1,0,0,0]) == 0
+    assert frame_size([1,0,0,0,2,0,0,0,1,0,0,0,1]) == 13
+    assert frame_size([0,0,0,2,2,0,0,0,1,0,0,0]) == std.u64.MAX
+    assert frame_size([1,0,0,0,0,0,0,0,1,0,0,0,1]) == std.u64.MAX
+}
+
+test "download cannot escape folder or target Windows devices" {
+    for bad in ["..", "x:y", "nul.txt", "COM1", "temp.", "a/b", "a\\b", " x", "a\nb"] { assert !safe(bad) }
+    assert safe("photo 2.jpg")
+}
+
+test "LAN works independently and tailnet is distinct" {
+    assert route("192.168.0.20") == "LAN"
+    assert route("10.0.0.5") == "LAN"
+    assert route("172.31.99.42") == "LAN"
+    assert route("100.64.0.1") == "Tailscale"
+    assert route("100.127.255.250") == "Tailscale"
+}
+
+test "reject public, malformed and ambiguous targets" {
+    for s in ["1.1.1.1", "172.32.1.1", "100.128.0.1", "100.63.0.1", "-oProxyCommand=x", "010.0.0.1", "10.0.256.1", "10.0.0.1 ", "10.0.1", "10.1.1.1:22", "::1"] {
+        assert route(s) == ""
+    }
+    assert account("demo-1")
+    assert !account("-i")
+    assert !account("demo@host")
+}
+
+test "display mapping preserves aspect on wide and tall screens" {
+    let r = fit(1920,1080,1280,800)
+    assert r.y == 40 && r.h == 720 && r.w == 1280
+    let t = fit(600,900,1200,900)
+    assert t.x == 300 && t.w == 600
+}
