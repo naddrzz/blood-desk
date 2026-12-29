@@ -1,4 +1,4 @@
-# Blood Desk 0.1.0 — pratinjau
+# Blood Desk 0.2.0 (pratinjau)
 
 Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire dan GStreamer mengirim bingkai JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
@@ -34,7 +34,7 @@ Salin **hanya `blood_desk.pub`** ke folder home Ubuntu lewat media tepercaya. Ca
 Letakkan paket `.deb` di folder aktif terminal. Ketergantungan `openssh-server` dapat mengaktifkan SSH umum di port 22 pada instalasi baru. Periksa kebijakan firewall sebelum memasang. Blood Desk hanya memerlukan port TCP 48222. Bila SSH umum belum terpasang dan tidak diperlukan, cegah aktivasi otomatis dengan `sudo systemctl mask ssh.socket ssh.service` sebelum memasang. Jangan lakukan ini bila layanan tersebut sedang digunakan.
 
 ```bash
-sudo apt install ./blood-desk-host_0.1.0_amd64.deb
+sudo apt install ./blood-desk-host_0.2.0_amd64.deb
 ssh-keygen -lf "$HOME/blood_desk.pub"
 ```
 
@@ -83,8 +83,12 @@ Salin satu baris hasil `awk` dari konsol Ubuntu lewat jalur tepercaya. Di Window
 
 1. Buka `BloodDesk.exe`. Isi **IP Ubuntu** (LAN privat atau Tailscale `100.64.0.0/10`) dan nama akun Ubuntu. Tekan **Periksa**. LAN dapat digunakan saat Tailscale mati.
 2. Tekan **Buka desktop**. Di Ubuntu, pilih monitor fisik dan izinkan kontrol dalam 90 detik. Ukuran gambar mengikuti jendela dengan rasio asli. `Alt+F4` menutup penampil. Pintasan yang diambil Windows tidak diteruskan.
-3. Untuk mengirim berkas, jatuhkan berkas Explorer ke jendela utama. Untuk mengunduh, letakkan berkas di `~/BloodDesk` di Ubuntu, tekan **Muat ulang**, lalu tarik item ke panel Windows atau tekan **Unduh pilihan**. Tujuannya `%USERPROFILE%\BloodDesk`. Berkas biasa hingga 64 MiB; nama yang sudah ada ditolak. Transfer menahan jendela utama sementara penampil berjalan terpisah. Tidak ada drop langsung ke aplikasi Wayland.
+3. Di tab **Berkas**, jatuhkan berkas Explorer ke jendela utama untuk mengirim. Untuk mengunduh, letakkan berkas di `~/BloodDesk` di Ubuntu, tekan **Muat ulang**, lalu tarik item ke area **Simpan di Windows** atau tekan **Unduh pilihan**. Tujuannya `%USERPROFILE%\BloodDesk`. Berkas biasa hingga 64 MiB; nama yang sudah ada ditolak. Selama transfer, kontrol untuk permintaan lain dinonaktifkan. Penampil berjalan terpisah. Tidak ada drop langsung ke aplikasi Wayland.
 4. **Mulai ulang** dan **Matikan** meminta konfirmasi, lalu memanggil `systemctl` dengan izin akun tersebut. Kebijakan Ubuntu dapat menolak permintaan dari SSH. Dalam sesi aktif, gunakan menu daya GNOME atau konfirmasi admin Ubuntu sesuai kebutuhan. Blood Desk tidak memberikan hak root otomatis.
+
+Tab **Aktivitas** menyimpan lima hasil operasi terbaru selama jendela terbuka. Gunakan Tab untuk berpindah kontrol dan Enter di kolom koneksi untuk membuka desktop. Animasi tombol, penanda tab, dan status mengikuti pengaturan efek animasi Windows.
+
+Saat beberapa bingkai tiba sekaligus, klien hanya membuka JPEG lengkap terakhir. Jumlah bingkai yang dilewati tertera pada judul penampil. Host memeriksa input ketika jalur video penuh. Pengukuran latensi nyata memerlukan kedua perangkat.
 
 ## Diagnostik dan pencabutan
 

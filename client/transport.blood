@@ -12,10 +12,6 @@ fn ssh(p: Peer, op: str) -> std.sys.Command {
     cmd
 }
 
-fn run(p: Peer, op: str) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    std.sys.Process.run(ssh(p, op))?.stdout.trim()
-}
-
 fn upload(p: Peer, path: str) -> bool needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let parts = path.split("\\")
     let name = parts[parts.len()-1]

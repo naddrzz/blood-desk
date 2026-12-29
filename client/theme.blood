@@ -1,0 +1,256 @@
+namespace desk
+
+// Win32 COLORREF values use BGR byte order.
+const canvas: u32 = 0x282625
+const sidebar: u32 = 0x201e1d
+const raised: u32 = 0x34312f
+const line: u32 = 0x413e3d
+const primary: u32 = 0x4732ce
+const ink: u32 = 0xfaf9f8
+const muted: u32 = 0xc2bdbb
+const accent: u32 = 0xffb8ad
+const field: u32 = 0x343230
+
+@derive(Copy) @repr(C) struct Track { size: u32 = 24, flags: u32 = 2, w: u64, delay: u32 = 0 }
+@derive(Copy) @repr(C) struct DrawItem {
+    kind: u32 = 0, id: u32 = 0, index: u32 = 0, action: u32 = 0, state: u32 = 0,
+    child: u64 = 0, dc: u64 = 0, x: i32 = 0, y: i32 = 0, right: i32 = 0, bottom: i32 = 0, data: u64 = 0
+}
+
+fn tween(from: u64, to: u64, elapsed: u64, duration: u64, enabled: bool) -> u64 {
+    if !enabled || elapsed >= duration { return to }
+    let left = duration-elapsed
+    let scale = duration*duration*duration
+    let rest = left*left*left
+    (from*rest + to*(scale-rest))/scale
+}
+
+fn blend(a: u32, b: u32, amount: u64) -> u32 {
+    let k = amount.to_u32()
+    let result = 0u32
+    for i in 0..3u64 {
+        let shift = (i*8).to_u32()
+        let first = (a >> shift) & 255
+        let second = (b >> shift) & 255
+        result |= ((first*(100-k)+second*k)/100) << shift
+    }
+    result
+}
+
+fn reduced_motion(w: u64) needs { Win } {
+    let enabled = 0i32
+    let _ = Win.setting(0x1042,0,mut enabled,0)
+    let _ = Win.store(w,c"motion",if enabled == 1 { 1 } else { 0 })
+}
+
+fn dark(w: u64) needs { Win } {
+    let on = 1u32
+    let color = canvas
+    let _ = Win.attrib(w,20,mut on,4)
+    let _ = Win.attrib(w,35,mut color,4)
+}
+
+fn highlight(w: u64, child: u64, on: bool) needs { Win } {
+    let id = Win.id(child)
+    if id < 1 || id > 8 { return }
+    let goal = if on { 100u64 } else { 0u64 }
+    if Win.prop(child,c"goal") == goal { return }
+    if on {
+        let request = Track { w: child }
+        let _ = Win.track(mut request)
+    }
+    let _ = Win.store(child,c"goal",goal)
+    let _ = Win.store(child,c"initial",Win.prop(child,c"level"))
+    let _ = Win.store(child,c"start",Win.ticks())
+    let _ = Win.timer(w,id.to_u64(),15,0)
+}
+
+fn animate(w: u64, id: u64) needs { Win } {
+    if id == 90 {
+        let goal = Win.prop(w,c"history")*100
+        let level = tween(Win.prop(w,c"origin"),goal,Win.ticks()-Win.prop(w,c"slide"),180,Win.prop(w,c"motion") == 1)
+        let _ = Win.store(w,c"indicator",level)
+        let dc = Win.dc(w)
+        indicator(w,dc)
+        let _ = Win.free_dc(w,dc)
+        if level == goal { let _ = Win.stop(w,90) }
+        return
+    }
+    if (id < 1 || id > 8) && id != 113 { return }
+    let child = Win.child(w,id.to_i32())
+    if child == 0 { return }
+    let enabled = Win.prop(w,c"motion") != 0
+    if id == 113 {
+        if !enabled || Win.ticks()-Win.prop(child,c"fade") >= 180 {
+            let _ = Win.store(child,c"fade",0)
+            let _ = Win.stop(w,id)
+        }
+    } else {
+        let goal = Win.prop(child,c"goal")
+        let level = tween(Win.prop(child,c"initial"),goal,Win.ticks()-Win.prop(child,c"start"),150,enabled)
+        let _ = Win.store(child,c"level",level)
+        if level == goal { let _ = Win.stop(w,id) }
+    }
+    let _ = Win.redraw(child,0,0)
+}
+
+fn block(dc: u64,x: i32,y: i32,w: i32,h: i32,color: u32) needs { Win } {
+    let _ = Win.fill(dc,color)
+    let _ = Win.block(dc,Bounds { l: x, t: y, w: x+w, h: y+h },Win.brush(18))
+}
+
+fn round_fill(g: u64,x: i32,y: i32,w: i32,h: i32,r: i32,color: u32) needs { Win } {
+    let path = 0u64
+    let brush = 0u64
+    if Win.path_new(0,mut path) != 0 { return }
+    defer { let _ = Win.free_path(path) }
+    let rgb = 0xff000000 | ((color & 255) << 16) | (color & 65280) | (color >> 16)
+    if Win.solid(rgb,mut brush) != 0 { return }
+    defer { let _ = Win.free_brush(brush) }
+    let d = r*2
+    let _ = Win.arc(path,x,y,d,d,180.0,90.0)
+    let _ = Win.arc(path,x+w-d,y,d,d,270.0,90.0)
+    let _ = Win.arc(path,x+w-d,y+h-d,d,d,0.0,90.0)
+    let _ = Win.arc(path,x,y+h-d,d,d,90.0,90.0)
+    let _ = Win.close_path(path)
+    let _ = Win.paint_path(g,brush,path)
+}
+
+fn box(dc: u64,x: i32,y: i32,w: i32,h: i32,r: i32,bg: u32,edge: u32) needs { Win } {
+    let g = 0u64
+    if Win.graphics(dc,mut g) != 0 { return }
+    defer { let _ = Win.end(g) }
+    let _ = Win.smooth(g,4)
+    round_fill(g,x,y,w,h,r,edge)
+    if edge != bg { round_fill(g,x+1,y+1,w-2,h-2,r-1,bg) }
+}
+
+fn indicator(w: u64,dc: u64) needs { Win } {
+    let pos = Win.prop(w,c"indicator").to_i32()
+    block(dc,510,74,205,4,canvas)
+    block(dc,531+pos*92/100,75,52+pos*12/100,3,accent)
+}
+
+fn folder(dc: u64) needs { Win } {
+    box(dc,593,299,35,29,6,0xe59283,0xe59283)
+    box(dc,593,306,78,45,7,0xca7766,0xca7766)
+    box(dc,601,309,62,32,4,0xf4e5df,0xf4e5df)
+    box(dc,591,317,82,37,7,0xf4a18f,0xf4a18f)
+    box(dc,591,318,82,34,7,0xeb9781,0xeb9781)
+    block(dc,607,325,19,2,0xffdbd6)
+}
+
+fn caption(dc: u64,font: u64,s: std.ffi.CStr,x: i32,y: i32,w: i32,h: i32,color: u32) needs { Win } {
+    let bounds = Bounds { l: x,t: y,w: x+w,h: y+h }
+    let old = Win.select(dc,font)
+    let _ = Win.transparent(dc,1)
+    let _ = Win.ink(dc,color)
+    let _ = Win.label(dc,s,-1,mut bounds,0x825)
+    let _ = Win.select(dc,old)
+}
+
+fn icon(dc: u64,font: u64,glyph: u16,x: i32,y: i32,w: i32,h: i32,color: u32) needs { Win } {
+    let bounds = Bounds { l: x,t: y,w: x+w,h: y+h }
+    let old = Win.select(dc,font)
+    let _ = Win.transparent(dc,1)
+    let _ = Win.ink(dc,color)
+    let _ = Win.symbol(dc,[glyph,0],1,mut bounds,0x825)
+    let _ = Win.select(dc,old)
+}
+
+fn background(w: u64,dc: u64) needs { Win } {
+    block(dc,0,0,332,602,sidebar)
+    block(dc,332,0,600,602,canvas)
+    block(dc,331,0,1,602,sidebar)
+    block(dc,0,78,932,1,line)
+    indicator(w,dc)
+    block(dc,28,480,276,1,line)
+    let icons = Win.prop(w,c"icons")
+    box(dc,28,20,38,38,10,primary,primary)
+    icon(dc,icons,0xe7f4,28,20,38,38,ink)
+    box(dc,364,20,38,38,19,0x275bce,0x275bce)
+    caption(dc,Win.prop(w,c"strong"),c"U",364,20,38,38,ink)
+    for i in 0..2u64 {
+        let y = 175 + i.to_i32()*86
+        let focused = Win.focused() == Win.child(w,101+i.to_i32())
+        box(dc,28,y,276,44,7,field,field)
+        block(dc,32,y+43,268,1,0x898785)
+        if focused { block(dc,31,y+42,270,2,accent) }
+        icon(dc,icons,if i == 0 { 0xe968 } else { 0xe77b },30,y,42,44,muted)
+    }
+    if Win.prop(w,c"history") != 0 {
+        for i in 0..Win.prop(w,c"rows") {
+            icon(dc,icons,0xe81c,364,112+i.to_i32()*96,20,22,accent)
+            block(dc,364,185+i.to_i32()*96,536,1,line)
+        }
+        return
+    }
+    box(dc,364,103,536,112,12,raised,0x484442)
+    box(dc,390,136,46,46,23,0x50423f,0x50423f)
+    icon(dc,icons,0xe898,390,136,46,46,accent)
+    block(dc,364,264,536,1,line)
+    folder(dc)
+    block(dc,364,463,536,1,line)
+    icon(dc,icons,0xe896,367,493,34,44,accent)
+}
+
+fn colors(dc: u64,child: u64) -> u64 needs { Win } {
+    let id = Win.id(child)
+    let bg = if id == 101 || id == 102 { field } else if id == 121 || id == 122 { raised } else if id >= 110 && id <= 119 { sidebar } else { canvas }
+    let fg = match id {
+        111 => ink, 112 => muted, 114 => accent, 122 => muted, 125 => muted, 126 => muted,
+        113 => {
+            let start = Win.prop(child,c"fade")
+            let target = if Win.prop(child,c"error") == 1 { 0xa7a2ff } else { muted }
+            if start == 0 { target } else { blend(0x8d8987,target,tween(0,100,Win.ticks()-start,180,true)) }
+        }
+        _ => ink
+    }
+    let _ = Win.bg(dc,bg)
+    let _ = Win.fill(dc,bg)
+    let _ = Win.ink(dc,fg)
+    Win.brush(18)
+}
+
+fn draw_button(w: u64,ptr: u64) needs { Win } {
+    let item = DrawItem {}
+    let _ = Win.item(mut item,ptr,64)
+    if item.kind != 4 || item.id < 1 || item.id > 8 { return }
+    let dc = Win.offscreen(item.dc)
+    if dc == 0 { return }
+    defer { let _ = Win.delete_dc(dc) }
+    let surface = Win.bitmap(item.dc,item.right,item.bottom)
+    if surface == 0 { return }
+    defer { let _ = Win.delete(surface) }
+    let previous = Win.select(dc,surface)
+    defer {
+        let _ = Win.blit(item.dc,0,0,item.right,item.bottom,dc,0,0,0xcc0020)
+        let _ = Win.select(dc,previous)
+    }
+    let id = item.id
+    let level = Win.prop(item.child,c"level")
+    let disabled = (item.state & 4) != 0
+    let inset = if (item.state & 1) != 0 { 2i32 } else { 1i32 }
+    let base = if id == 3 || id == 4 || id >= 7 { canvas } else { sidebar }
+    let secondary = if id == 1 || (id == 4 && !disabled) { 0x3c3937u32 } else { base }
+    let bg = if id == 2 { blend(primary,0x533bdc,level) } else { blend(secondary,0x494644,level) }
+    let border = if (item.state & 16) != 0 && Win.prop(w,c"keyboard") == 1 { ink } else { bg }
+    let fg = if disabled { 0xb0adab } else if id == 6 { 0xaaa8ff } else { ink }
+    block(dc,0,0,item.right,item.bottom,base)
+    box(dc,inset,inset,item.right-2*inset-1,item.bottom-2*inset-1,8,bg,border)
+    if id >= 7 {
+        let active = id.to_u64() == Win.prop(w,c"history")+7
+        caption(dc,Win.send(item.child,49,0,0),if id == 7 { c"Berkas" } else { c"Aktivitas" },0,0,item.right,item.bottom,if active { ink } else { muted })
+        return
+    }
+    let glyph: u16 = match id {
+        1 => 0xe8fb, 2 => 0xe72a, 3 => 0xe72c, 4 => 0xe896, 5 => 0xe777, _ => 0xe7e8
+    }
+    let shift = (level/50).to_i32()
+    let ix = if id == 2 { 13 } else { 8 }
+    icon(dc,Win.prop(w,c"small"),glyph,ix+shift,0,22,item.bottom,fg)
+    provide { std.mem.Arena } {
+        let label = std.ffi.CStr.from_str(value(item.child)) ?? c""
+        caption(dc,Win.send(item.child,49,0,0),label,25,inset-1,item.right-25,item.bottom,fg)
+    }
+}

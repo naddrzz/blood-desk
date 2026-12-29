@@ -1,5 +1,62 @@
 namespace desk
 
+test "keep the latest five activities without connection details" {
+    let rows: Vec<str> = []
+    for i in 1..8u64 { remember(mut rows,"Operasi $i") }
+    assert rows.len() == 5 && rows[0] == "Operasi 7" && rows[4] == "Operasi 3"
+}
+
+test "transition eases out, reverses from current value and honours reduced motion" {
+    let middle = tween(0,100,75,150,true)
+    assert middle > 50 && middle < 100
+    assert tween(middle,0,0,150,true) == middle
+    assert tween(middle,0,150,150,true) == 0
+    assert tween(0,100,0,150,false) == 100
+    assert blend(0x121212,0x343434,50) == 0x232323
+}
+
+test "only decode the newest complete frame, preserving a split successor" {
+    let pending = std.bytes.Bytes.new()
+    let latest = std.bytes.Bytes.new()
+    for id in 1..9u64 {
+        pending.push_u32_le(1)
+        pending.push_u32_le(1280)
+        pending.push_u32_le(720)
+        pending.push_byte(id.to_u8())
+    }
+    pending.push_u32_le(2)
+    assert take_latest(mut pending,mut latest) == 8
+    assert pending.len() == 4 && latest.len() == 13 && latest.view_of()[12] == 8
+    pending.push_u32_le(1)
+    pending.push_u32_le(2)
+    pending.push_byte(9)
+    assert take_latest(mut pending,mut latest) == 0
+    assert latest.view_of()[12] == 8
+    pending.push_byte(10)
+    assert take_latest(mut pending,mut latest) == 1
+    assert latest.view_of()[13] == 10 && pending.is_empty()
+    pending.push_bytes([0,0,0,0,1,0,0,0,1,0,0,0])
+    assert take_latest(mut pending,mut latest) == std.u64.MAX
+}
+
+test "condense adjacent pointer positions without crossing button events" {
+    let batch = std.bytes.Bytes.new()
+    for i in 0..1000u64 { packet(mut batch,1,i.to_u32(),7) }
+    packet(mut batch,2,272,1)
+    packet(mut batch,1,1000,7)
+    packet(mut batch,2,272,0)
+    assert batch.len() == 48
+    assert word(batch.view_of(),4) == 999 && word(batch.view_of(),20) == 1
+    assert word(batch.view_of(),28) == 1000 && word(batch.view_of(),44) == 0
+}
+
+test "file drop only triggers within the Windows destination" {
+    assert drop_target(120,64)
+    assert !drop_target(120,-3)
+    assert !drop_target(-10,50)
+    assert !drop_target(900,50)
+}
+
 test "both paths use key-only noninteractive SSH and the same pinned host" {
     for ip in ["10.0.0.12", "100.70.0.12"] {
         let cmd = ssh(Peer { user: "ubuntu", ip: ip.clone(), home: r"C:\Users\tester" },"desktop")

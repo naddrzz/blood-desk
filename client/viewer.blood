@@ -28,25 +28,25 @@ fn scancode(data: u64) -> u32 {
     }
 }
 
-fn event(mut c: std.sys.IoChild, kind: u32, a: u32, b: u32) fails { std.sys.IoError } {
-    let packet = std.bytes.Bytes.new()
-    packet.push_u32_le(kind)
-    packet.push_u32_le(a)
-    packet.push_u32_le(b)
-    c.write_all(packet.view_of())?
+fn packet(mut batch: std.bytes.Bytes, kind: u32, a: u32, b: u32) {
+    let n = batch.len()
+    if kind == 1 && n >= 12 && word(batch.view_of(),n-12) == 1 { batch.truncate(n-12) }
+    batch.push_u32_le(kind)
+    batch.push_u32_le(a)
+    batch.push_u32_le(b)
 }
 
-fn handle(mut c: std.sys.IoChild, m: Message, r: Rect, mut held: [bool]) fails { std.sys.IoError } {
+fn handle(mut batch: std.bytes.Bytes, m: Message, r: Rect, mut held: [bool]) {
     if m.id >= 256 && m.id <= 261 && m.id != 258 && m.id != 259 {
         let code = scancode(m.data)
         if code == 0 || code > 127 { return }
         let down = m.id == 256 || m.id == 260
         held[code.to_u64()] = down
-        event(mut c,3,code,if down { 1 } else { 0 })?
+        packet(mut batch,3,code,if down { 1 } else { 0 })
         return
     }
     if m.id == 522 {
-        event(mut c,4,if (m.param & 0x80000000) == 0 { 1 } else { 0 },0)?
+        packet(mut batch,4,if (m.param & 0x80000000) == 0 { 1 } else { 0 },0)
         return
     }
     if m.id < 512 || m.id > 520 { return }
@@ -54,12 +54,37 @@ fn handle(mut c: std.sys.IoChild, m: Message, r: Rect, mut held: [bool]) fails {
     let y = ((m.data >> 16) & 65535).to_i32()-r.y
     let up = m.id == 514 || m.id == 517 || m.id == 520
     if x >= 0 && y >= 0 && x < r.w && y < r.h && r.w > 1 && r.h > 1 {
-        event(mut c,1,(x*65535/(r.w-1)).to_u32(),(y*65535/(r.h-1)).to_u32())?
+        packet(mut batch,1,(x*65535/(r.w-1)).to_u32(),(y*65535/(r.h-1)).to_u32())
     } else if !up { return }
     if m.id == 512 { return }
     let code = 272+(m.id-513)/3
     held[code.to_u64()] = !up
-    event(mut c,2,code,if up { 0 } else { 1 })?
+    packet(mut batch,2,code,if up { 0 } else { 1 })
+}
+
+// The SSH stream can contain several complete JPEGs and a partial next header.
+fn take_latest(mut data: std.bytes.Bytes, mut last: std.bytes.Bytes) -> u64 {
+    let start = 0u64
+    let end = 0u64
+    let count = 0u64
+    while end < data.len() {
+        let size = frame_size(data.view_of()[end..])
+        if size == std.u64.MAX { return size }
+        if size == 0 { break }
+        start = end
+        end += size
+        count += 1
+    }
+    if end != 0 {
+        last.clear()
+        if end == data.len() && start == 0 {
+            std.mem.swap(mut last,mut data)
+        } else {
+            last.push_bytes(data.view_of()[start..end])
+            data.consume(end)
+        }
+    }
+    count
 }
 
 fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys.IoError } {
@@ -71,38 +96,44 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
     let since = Win.ticks()
     let frames = 0u64
     let active = false
+    let batch = std.bytes.Bytes.with_capacity(1024)
+    let dropped = 0u64
     loop {
         let repaint = false
-        while Win.peek(mut m,0,0,0,1) != 0 {
+        batch.clear()
+        for _i in 0..64u64 {
+            if Win.peek(mut m,0,0,0,1) == 0 { break }
             if m.id == 32784 || m.id == 18 || (m.id == 260 && m.param == 115) { return true }
             if m.id == 15 || m.id == 5 { repaint = true }
             if !last.is_empty() && Win.active() == w && (m.id >= 256 && m.id <= 261 || m.id >= 512 && m.id <= 522) {
-                handle(mut c,m,rect,mut held.items.slice_mut(0,275))?
+                handle(mut batch,m,rect,mut held.items.slice_mut(0,275))
             } else { let _ = Win.dispatch(m) }
         }
         if active && Win.active() != w {
             for i in 1..275u64 {
                 if held[i] {
                     held[i] = false
-                    event(mut c,if i >= 272 { 2 } else { 3 },i.to_u32(),0)?
+                    packet(mut batch,if i >= 272 { 2 } else { 3 },i.to_u32(),0)
                 }
             }
         }
         active = Win.active() == w
-        let n = c.read_stdout_within(mut data,2000000) catch {
-            std.sys.IoError { kind, .. } => if kind == .TimedOut { std.u64.MAX } else { 0u64 }
+        if !batch.is_empty() { c.write_all(batch.view_of())? }
+        let eof = false
+        for i in 0..64u64 {
+            let timeout = if i == 0 && !repaint { 1000000u64 } else { 0u64 }
+            let n = c.read_stdout_within(mut data,timeout) catch {
+                std.sys.IoError { kind, .. } => if kind == .TimedOut { std.u64.MAX } else { 0u64 }
+            }
+            if n == 0 { eof = true; break }
+            if n == std.u64.MAX || data.len() >= 16777228 { break }
         }
-        if n == 0 { return !last.is_empty() }
         if last.is_empty() && Win.ticks()-since > 95000 { return false }
-        let size = frame_size(data.view_of())
-        if size == std.u64.MAX { return false }
-        if size != 0 {
-            last.clear()
-            last.push_bytes(data.view_of()[0..size])
-            data.consume(size)
-            frames += 1
-        }
-        if last.is_empty() || (size == 0 && !repaint) { continue }
+        let count = take_latest(mut data,mut last)
+        if count == std.u64.MAX { return false }
+        if eof && count == 0 { return !last.is_empty() && data.is_empty() }
+        if count > 0 { dropped += count-1 }
+        if last.is_empty() || (count == 0 && !repaint) { continue }
         let sw = word(last.view_of(),4).to_i32()
         let sh = word(last.view_of(),8).to_i32()
         let client = Bounds {}
@@ -110,12 +141,13 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
         if client.w <= 1 || client.h <= 1 { continue }
         let next = fit(sw,sh,client.w,client.h)
         if !paint(w,last.view_of()[12..],next,repaint || next.w != rect.w || next.h != rect.h) { return false }
-        if rect.w == 0 || Win.ticks()-since >= 1000 {
+        if count != 0 { frames += 1 }
+        if Win.ticks()-since >= 1000 {
             let fps = frames*1000/(Win.ticks()-since+1)
-            text(w,"Blood Desk   /   Ubuntu   •   $sw × $sh   •   $fps fps   •   Alt+F4 untuk putus")
+            text(w,"Ubuntu   •   $sw × $sh   •   $fps fps   •   $dropped bingkai dilewati   •   Alt+F4 untuk putus")
             frames = 0
             since = Win.ticks()
-        }
+        } else if rect.w == 0 { text(w,"Ubuntu   •   $sw × $sh   •   Alt+F4 untuk putus") }
         rect = next
     }
 }
@@ -127,6 +159,7 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs }
     let w = Win.create(0,c"BloodDesk",c"Blood Desk   /   Setujui berbagi monitor dan input di Ubuntu",0x10cf0000,90,80,1120,680,0,0,Win.module(0),0)
     if w == 0 { return 2 }
     defer { let _ = Win.destroy(w) }
+    dark(w)
     if !sample.is_empty() {
         let bytes = std.sys.Fs.read_regular_bounded(sample,16777228)?
         if bytes.len() < 12 || frame_size(bytes.view_of()) != bytes.len() { return 2 }

@@ -1,5 +1,20 @@
 namespace host
 
+test "full output pipe does not mask incoming input" {
+    provide { Media } {
+        let fds = Vec.filled<i32>(2,0)
+        assert Media.make_pipe(mut fds.items.slice_mut(0,2),2048) == 0
+        defer { let _ = Media.close(fds[0]); let _ = Media.close(fds[1]) }
+        let pair = Channels { reader: fds[0], writer: fds[1] }
+        assert Media.wait(mut pair,2,0) == 1
+        assert pair.writable == 4 && pair.readable == 0
+        let bytes = Vec.filled<u8>(4096,0)
+        while Media.put(fds[1],bytes,4096) > 0 {}
+        assert Media.wait(mut pair,2,0) == 1
+        assert pair.readable == 1 && pair.writable == 0
+    }
+}
+
 test "decode three little endian words from Windows" {
     let bytes: Vec<u8> = [2,0,0,0,16,1,0,0,1,0,0,0]
     assert word(bytes,0) == 2

@@ -14,4 +14,4 @@ deb: host
 	install -Dm644 README.md "$(STAGE)/usr/share/doc/blood-desk-host/README.md"
 	install -Dm644 deploy/control "$(STAGE)/DEBIAN/control"
 	install -Dm644 deploy/conffiles "$(STAGE)/DEBIAN/conffiles"
-	dpkg-deb --root-owner-group --build "$(STAGE)" dist/blood-desk-host_0.1.0_amd64.deb
+	dpkg-deb --root-owner-group --build "$(STAGE)" dist/

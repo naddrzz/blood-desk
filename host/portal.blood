@@ -63,7 +63,7 @@ fn logical_size(s: u64, node: u32, stream: u64) -> Screen needs { Portal } {
     Screen { session: s, node: node, width: Portal.signed(x), height: Portal.signed(y) }
 }
 
-fn share(uid: u32) -> u8 needs { Portal, Media, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn share(uid: u32) -> u8 needs { Portal, Media } fails { std.Malformed } {
     provide { std.mem.Arena } {
         let bus = std.ffi.CStr.from_str("unix:path=/run/user/$uid/bus")?
         if Portal.set_env(c"DBUS_SESSION_BUS_ADDRESS", bus, 1) != 0 { return 2 }

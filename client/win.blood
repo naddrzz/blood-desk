@@ -7,7 +7,7 @@ namespace desk
 
 @repr(C) struct Class {
     size: u32 = 80, style: u32 = 3, proc: u64, extra: u64 = 0,
-    instance: u64, icon: u64 = 0, cursor: u64, brush: u64 = 6,
+    instance: u64, icon: u64 = 0, cursor: u64, brush: u64 = 0,
     menu: u64 = 0, name: u64, small: u64 = 0
 }
 
@@ -15,6 +15,40 @@ namespace desk
 @derive(Copy) @repr(C) struct Startup { version: u64 = 1, callback: u64 = 0, options: u64 = 0 }
 
 extern service Win {
+    fn attrib(w: u64, key: u32, mut n: u32, size: u32) -> i32 = "DwmSetWindowAttribute"
+    fn adjust(mut rect: Bounds, style: u32, menu: i32, ex: u32) -> i32 = "AdjustWindowRectEx"
+    fn show(w: u64, how: i32) -> i32 = "ShowWindow"
+    fn enable(w: u64, enabled: i32) -> i32 = "EnableWindow"
+    fn child(w: u64, id: i32) -> u64 = "GetDlgItem"
+    fn parent(w: u64) -> u64 = "GetParent"
+    fn focused() -> u64 = "GetFocus"
+    fn prop(w: u64, name: std.ffi.CStr) -> u64 = "GetPropA"
+    fn store(w: u64, name: std.ffi.CStr, v: u64) -> i32 = "SetPropA"
+    fn timer(w: u64, id: u64, interval: u32, func: u64) -> u64 = "SetTimer"
+    fn stop(w: u64, id: u64) -> i32 = "KillTimer"
+    fn setting(key: u32, arg: u32, mut enabled: i32, flags: u32) -> i32 = "SystemParametersInfoA"
+    fn track(mut request: Track) -> i32 = "TrackMouseEvent"
+    fn redraw(w: u64, area: u64, erase: i32) -> i32 = "InvalidateRect"
+    fn update(w: u64) -> i32 = "UpdateWindow"
+    fn item(mut item: DrawItem, source: u64, size: u64) -> u64 = "memcpy"
+    fn select(dc: u64, obj: u64) -> u64 = "SelectObject"
+    fn transparent(dc: u64, mode: i32) -> i32 = "SetBkMode"
+    fn smooth(g: u64, mode: i32) -> i32 = "GdipSetSmoothingMode"
+    fn path_new(mode: i32, mut path: u64) -> i32 = "GdipCreatePath"
+    fn arc(path: u64,x: i32,y: i32,w: i32,h: i32,start: f32,sweep: f32) -> i32 = "GdipAddPathArcI"
+    fn close_path(path: u64) -> i32 = "GdipClosePathFigure"
+    fn free_path(path: u64) -> i32 = "GdipDeletePath"
+    fn solid(argb: u32,mut brush: u64) -> i32 = "GdipCreateSolidFill"
+    fn free_brush(brush: u64) -> i32 = "GdipDeleteBrush"
+    fn paint_path(g: u64,brush: u64,path: u64) -> i32 = "GdipFillPath"
+    fn offscreen(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn bitmap(dc: u64,w: i32,h: i32) -> u64 = "CreateCompatibleBitmap"
+    fn blit(dc: u64,x: i32,y: i32,w: i32,h: i32,source: u64,sx: i32,sy: i32,rop: u32) -> i32 = "BitBlt"
+    fn delete_dc(dc: u64) -> i32 = "DeleteDC"
+    fn block(dc: u64, area: Bounds, brush: u64) -> i32 = "FillRect"
+    fn label(dc: u64, s: std.ffi.CStr, n: i32, mut rect: Bounds, flags: u32) -> i32 = "DrawTextA"
+    fn symbol(dc: u64, @ptr s: [u16], n: i32, mut rect: Bounds, flags: u32) -> i32 = "DrawTextW"
+    fn wait(count: u32, handles: u64, ms: u32, mask: u32, flags: u32) -> u32 = "MsgWaitForMultipleObjectsEx"
     fn module(name: u64) -> u64 = "GetModuleHandleA"
     fn executable(inst: u64, @ptr mut path: [u8], len: u32) -> u32 = "GetModuleFileNameA"
     fn cursor(inst: u64, id: u64) -> u64 = "LoadCursorA"
@@ -64,14 +98,14 @@ extern service Win {
 @c_fn("desk_proc")
 fn procedure(w: u64, msg: u32, a: u64, b: u64) -> u64 {
     provide { Win } {
-        if msg == 312 {
-            let id = Win.id(b)
-            let color = if id == 111 { 0x3130bc } else if id == 112 { 0xfaf6f5 } else { 0xffffff }
-            let _ = Win.bg(a,color)
-            let _ = Win.fill(a,color)
-            let _ = Win.ink(a,if id == 111 { 0xffffff } else if id == 113 { 0x3931ab } else { 0x372921 })
-            return Win.brush(18)
+        if msg == 20 {
+            if Win.prop(w,c"panel") != 0 { background(w,a) }
+            else { block(a,0,0,32767,32767,canvas) }
+            return 1
         }
+        if msg == 43 && b != 0 { draw_button(w,b); return 1 }
+        if msg == 312 || msg == 307 || msg == 308 { return colors(a,b) }
+        if msg == 794 || msg == 26 { reduced_motion(w) }
         if msg == 273 || msg == 563 || msg == 16 {
             let _ = Win.post(w,32768+msg,a,b)
             return 0
@@ -85,11 +119,19 @@ fn register() -> bool needs { Win } {
     Win.register(cls) != 0
 }
 
-fn text(w: u64, value: str) needs { Win } {
+fn text_plain(w: u64, value: str) needs { Win } {
     provide { std.mem.Arena } {
         let s = std.ffi.CStr.from_str(value) ?? c"Input tidak valid"
         let _ = Win.title(w,s)
     }
+}
+
+fn text(w: u64, value: str) needs { Win } {
+    if Win.id(w) == 113 && Win.prop(Win.parent(w),c"motion") != 0 {
+        let _ = Win.store(w,c"fade",Win.ticks())
+        let _ = Win.timer(Win.parent(w),113,15,0)
+    }
+    text_plain(w,value)
 }
 
 fn value(w: u64) -> str needs { Win } {

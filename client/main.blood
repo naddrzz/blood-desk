@@ -8,30 +8,84 @@ fn control(w: u64, font: u64, cls: std.ffi.CStr, title: std.ffi.CStr, id: u64, s
     h
 }
 
-fn panel(w: u64, normal: u64, heading: u64) -> Panel needs { Win } {
-    let _ = control(w,normal,c"STATIC",c"BD",111,0x201,30,25,48,48)
-    let _ = control(w,heading,c"STATIC",c"Blood Desk",0,0,94,18,340,38)
-    let _ = control(w,normal,c"STATIC",c"Ubuntu Desktop     /     LAN atau Tailscale",0,0,96,56,600,26)
-    let _ = control(w,normal,c"STATIC",c"IPv4 Ubuntu",0,0,30,107,180,22)
-    let _ = control(w,normal,c"STATIC",c"Akun Ubuntu",0,0,268,107,170,22)
-    let ip = control(w,normal,c"EDIT",c"",101,0x810080,30,133,220,32)
-    let user = control(w,normal,c"EDIT",c"",102,0x810080,268,133,162,32)
-    let _ = Win.send(ip,197,15,0)
-    let _ = Win.send(user,197,32,0)
-    let _ = control(w,normal,c"BUTTON",c"Periksa",1,0x10000,450,131,112,36)
-    let _ = control(w,normal,c"BUTTON",c"Buka desktop",2,0x10001,574,131,158,36)
-    let status = control(w,normal,c"STATIC",c"Masukkan alamat IP dan akun Ubuntu yang sudah dipasangkan.",113,0,30,187,704,45)
-    let _ = control(w,normal,c"STATIC",c"Berkas Ubuntu   /   ~/BloodDesk",0,0,30,246,330,26)
-    let _ = control(w,normal,c"STATIC",c"Windows   /   Folder BloodDesk",0,0,388,246,344,26)
-    let files = control(w,normal,c"LISTBOX",c"",103,0xa10100,30,275,337,146)
-    let _ = control(w,normal,c"STATIC",c"\r\nTarik berkas dari daftar ke sini\r\nuntuk mengunduh.\r\n\r\nKirim dari Explorer ke jendela ini.\r\nMaksimal 64 MiB per berkas.",112,1,388,275,344,146)
-    let _ = control(w,normal,c"BUTTON",c"Muat ulang",3,0x10000,30,436,132,34)
-    let _ = control(w,normal,c"BUTTON",c"Unduh pilihan",4,0x10000,174,436,150,34)
-    let _ = control(w,normal,c"BUTTON",c"Mulai ulang…",5,0x10000,447,436,136,34)
-    let _ = control(w,normal,c"BUTTON",c"Matikan…",6,0x10000,596,436,136,34)
+fn panel(w: u64, normal: u64, heading: u64, strong: u64, small: u64) -> Panel needs { Win } {
+    let _ = control(w,heading,c"STATIC",c"Blood Desk",111,0,78,22,230,36)
+    let _ = control(w,strong,c"STATIC",c"Koneksi",111,0,28,104,115,26)
+    let _ = control(w,small,c"STATIC",c"LAN atau Tailscale",114,2,143,107,161,23)
+    let _ = control(w,normal,c"STATIC",c"Alamat IPv4 Ubuntu",115,0x100,28,146,273,24)
+    let ip = control(w,normal,c"EDIT",c"",101,0x10080,72,186,219,23)
+    let _ = control(w,normal,c"STATIC",c"Akun Ubuntu",116,0x100,28,232,273,24)
+    let user = control(w,normal,c"EDIT",c"",102,0x10080,72,272,219,23)
+    let _ = Win.send(ip,197,64,0)
+    let _ = Win.send(user,197,64,0)
+    let _ = control(w,normal,c"BUTTON",c"Periksa",1,0x1000b,27,328,105,46)
+    let _ = control(w,strong,c"BUTTON",c"Buka desktop",2,0x1000b,140,328,165,46)
+    let status = control(w,normal,c"STATIC",c"Masukkan IP dan akun Ubuntu yang sudah dipasangkan.",113,0,28,393,276,79)
+    let _ = control(w,small,c"STATIC",c"Daya Ubuntu",112,0,28,499,272,21)
+    let _ = control(w,normal,c"BUTTON",c"Mulai ulang",5,0x1000b,27,528,136,46)
+    let _ = control(w,normal,c"BUTTON",c"Matikan",6,0x1000b,171,528,134,46)
+    let _ = control(w,strong,c"STATIC",c"Ubuntu",120,0,413,26,91,30)
+    let _ = control(w,normal,c"BUTTON",c"Berkas",7,0x1000b,516,16,82,46)
+    let _ = control(w,normal,c"BUTTON",c"Aktivitas",8,0x1000b,604,16,102,46)
+    let _ = control(w,normal,c"BUTTON",c"Muat ulang",3,0x1000b,765,16,136,46)
+    let _ = control(w,strong,c"STATIC",c"Kirim ke Ubuntu",121,0,459,129,420,28)
+    let _ = control(w,normal,c"STATIC",c"Tarik berkas dari Explorer ke sini. Maksimal 64 MiB.",122,0,459,161,431,45)
+    let _ = control(w,small,c"STATIC",c"~/BloodDesk",126,0,364,235,260,24)
+    let _ = control(w,small,c"STATIC",c"",129,2,716,235,184,24)
+    let files = control(w,normal,c"LISTBOX",c"",103,0x210101,364,272,536,184)
+    let _ = Win.show(files,0)
+    let _ = control(w,normal,c"STATIC",c"Pilih Muat ulang untuk melihat berkas Ubuntu.",128,1,384,376,496,46)
+    let _ = control(w,strong,c"STATIC",c"Simpan di Windows",124,0,410,494,298,26)
+    let _ = control(w,small,c"STATIC",c"Tarik ke sini untuk menyimpan di BloodDesk.",125,0,410,523,315,50)
+    let save = control(w,normal,c"BUTTON",c"Unduh pilihan",4,0x1000b,738,503,163,46)
+    let _ = Win.enable(save,0)
+    for i in 0..5u64 {
+        let row = control(w,normal,c"STATIC",c"",140+i,0,393,112+i.to_i32()*96,507,68)
+        let _ = Win.show(row,0)
+    }
     Win.drag(w,1)
-    let _ = Win.focus(ip)
     Panel { window: w, ip: ip, user: user, files: files, status: status }
+}
+
+fn remember(mut rows: Vec<str>, result: str) {
+    if rows.len() == 5 { let _ = rows.pop() ?? "" }
+    assert (try rows.insert(0,result.clone())).is_ok()
+}
+
+priv fn tabs(ui: Panel, history: bool, count: u64, rows: Vec<str>, mouse: bool) needs { Win } {
+    let w = ui.window
+    let selected = if history { 1u64 } else { 0u64 }
+    let _ = Win.store(w,c"rows",rows.len())
+    if Win.prop(w,c"history") != selected {
+        let _ = Win.store(w,c"history",selected)
+        let _ = Win.store(w,c"origin",Win.prop(w,c"indicator"))
+        let _ = Win.store(w,c"slide",Win.ticks())
+        if mouse && Win.prop(w,c"motion") == 1 { let _ = Win.timer(w,90,15,0) }
+        else { let _ = Win.stop(w,90); let _ = Win.store(w,c"indicator",selected*100) }
+    }
+    for id in [3i32,4,103,121,122,124,125,126,128,129] {
+        let visible = !history && (id != 103 || count > 0) && (id != 128 || count == 0)
+        let _ = Win.show(Win.child(w,id),if visible { 5 } else { 0 })
+    }
+    for i in 0..5u64 {
+        let row = Win.child(w,140+i.to_i32())
+        if history {
+            if i < rows.len() { text(row,rows[i]) }
+            else { text(row,if i == 0 { "Belum ada aktivitas pada sesi ini." } else { "" }) }
+        }
+        let _ = Win.show(row,if history && (i == 0 || i < rows.len()) { 5 } else { 0 })
+    }
+    for i in 7..9u64 { let _ = Win.redraw(Win.child(w,i.to_i32()),0,0) }
+    let _ = Win.redraw(w,0,1)
+}
+
+fn list_state(ui: Panel, count: u64, loaded: bool) needs { Win } {
+    let w = ui.window
+    let _ = Win.enable(Win.child(w,4),0)
+    let _ = Win.show(ui.files,if count == 0 { 0 } else { 5 })
+    let _ = Win.show(Win.child(w,128),if count == 0 && Win.prop(w,c"history") == 0 { 5 } else { 0 })
+    text(Win.child(w,129),if loaded { "$count berkas" } else { "" })
+    text(Win.child(w,128),if loaded { "Folder Ubuntu masih kosong." } else { "Pilih Muat ulang untuk melihat berkas Ubuntu." })
 }
 
 fn launch(p: Peer) -> bool needs { Win, std.sys.Process } fails { std.sys.IoError } {
@@ -52,12 +106,79 @@ fn launch(p: Peer) -> bool needs { Win, std.sys.Process } fails { std.sys.IoErro
     }
 }
 
-fn refresh(p: Peer, ui: Panel, mut files: Vec<str>) -> str needs { Win, std.sys.Process } {
+enum Work { Command(str), Send(str), Save(str) }
+
+fn perform(p: Peer, job: Work) -> Option<str> needs { std.sys.Process, std.sys.Fs } {
+    match job {
+        .Send(path) => if (upload(p,path) ?? false) { .Some("OK") } else { .None }
+        .Save(name) => if (download(p,name) ?? false) { .Some("OK") } else { .None }
+        .Command(op) => {
+            let result: Option<std.sys.Output> = try std.sys.Process.run(ssh(p,op))
+            let .Some(out) = result else { return .None }
+            .Some(out.stdout)
+        }
+    }
+}
+
+fn request(p: Peer, ui: Panel, job: Work) -> Option<str> needs { Win, std.sys.Process, std.sys.Fs, std.tasks.Tasks } {
+    let w = ui.window
+    let previous = Win.focused()
+    let can_save = Win.send(ui.files,392,0,0) < Win.send(ui.files,395,0,0)
+    let controls = [1i32,2,3,4,5,6,7,8,101,102,103]
+    for id in 1..9u64 { highlight(w,Win.child(w,id.to_i32()),false) }
+    for id in controls { let _ = Win.enable(Win.child(w,id),0) }
+    defer {
+        for id in controls { let _ = Win.enable(Win.child(w,id),if id == 4 && !can_save { 0 } else { 1 }) }
+        if previous != 0 { let _ = Win.focus(previous) }
+    }
+    let start = Win.ticks()
+    let motion = Win.prop(w,c"motion") != 0
+    let message = match job {
+        .Send(_) => "Mengirim ke Ubuntu"
+        .Save(_) => "Mengunduh ke Windows"
+        .Command(_) => "Menghubungi Ubuntu"
+    }
+    let progress = 0u64
+    let closing = false
+    let result = scope {
+        let pending = fork { perform(p,job) }
+        let m = Message {}
+        while !std.tasks.Task.is_finished(pending) && !closing {
+            let _ = Win.wait(0,0,12,0x4ff,4)
+            while Win.peek(mut m,0,0,0,1) != 0 {
+                if m.id == 32784 || m.id == 18 { closing = true; break }
+                if m.id == 275 { animate(w,m.param); continue }
+                if m.id == 33041 { continue }
+                if m.id == 33331 || m.id == 563 { Win.finish(m.param); continue }
+                let _ = Win.dispatch(m)
+            }
+            let step = (Win.ticks()-start)/300
+            if step > progress && (motion || progress == 0) {
+                progress = step
+                let dots = [".","..","..."]
+                let _ = Win.store(ui.status,c"fade",0)
+                provide { std.mem.Arena } {
+                    let label = std.ffi.CStr.from_str("$message${dots[step%3]}") ?? c"Menunggu Ubuntu"
+                    let _ = Win.title(ui.status,label)
+                }
+            }
+        }
+        if closing {
+            std.tasks.Task.cancel(move pending)
+            let _ = Win.post(w,32784,0,0)
+            let _ = Win.store(w,c"closing",1)
+            Option<str>.None
+        } else { std.tasks.Task.join_ok(move pending) }
+    }
+    result
+}
+
+fn refresh(p: Peer, ui: Panel, mut files: Vec<str>) -> str needs { Win, std.sys.Process, std.sys.Fs, std.tasks.Tasks } {
     files.clear()
     let _ = Win.send(ui.files,388,0,0)
-    let result: Option<std.sys.Output> = try std.sys.Process.run(ssh(p,"list"))
-    let .Some(output) = result else { return "Gagal membaca folder Ubuntu. Periksa jaringan dan kunci perangkat." }
-    for name in output.stdout.lines() {
+    list_state(ui,0,false)
+    let .Some(output) = request(p,ui,.Command("list")) else { return "Gagal membaca folder Ubuntu. Periksa jaringan dan kunci perangkat." }
+    for name in output.lines() {
         if safe(name) {
             provide { std.mem.Arena } {
                 let s = std.ffi.CStr.from_str(name) ?? c""
@@ -65,10 +186,11 @@ fn refresh(p: Peer, ui: Panel, mut files: Vec<str>) -> str needs { Win, std.sys.
             }
         }
     }
-    "${files.len()} berkas di Ubuntu."
+    list_state(ui,files.len(),true)
+    "Daftar berkas diperbarui."
 }
 
-fn dropped(p: Peer, drop: u64) -> str needs { Win, std.sys.Process, std.sys.Fs } {
+fn dropped(p: Peer, ui: Panel, drop: u64) -> str needs { Win, std.sys.Process, std.sys.Fs, std.tasks.Tasks } {
     let buf = Vec.filled<u8>(32768,0)
     let count = Win.path(drop,0xffffffff,mut buf.items.slice_mut(0,32768),32768)
     let sent = 0u32
@@ -76,34 +198,35 @@ fn dropped(p: Peer, drop: u64) -> str needs { Win, std.sys.Process, std.sys.Fs }
         let n = Win.path(drop,i.to_u32(),mut buf.items.slice_mut(0,32768),32768)
         if n == 0 || n >= 32767 { continue }
         let path = std.text.from_utf8_slice(buf[0..n.to_u64()]) ?? ""
-        if (upload(p,path) ?? false) { sent += 1 }
+        if request(p,ui,.Send(path)).is_some() { sent += 1 }
+        if Win.prop(ui.window,c"closing") != 0 { break }
     }
     if sent == count { return "$sent berkas terkirim ke Ubuntu. Muat ulang untuk melihatnya." }
     "$sent dari $count terkirim. Periksa ukuran, nama yang sudah ada, dan koneksi."
 }
 
-fn action(p: Peer, ui: Panel, id: u64, drop: u64, mut files: Vec<str>) -> str needs { Win, std.sys.Process, std.sys.Fs } {
+fn action(p: Peer, ui: Panel, id: u64, drop: u64, mut files: Vec<str>) -> str needs { Win, std.sys.Process, std.sys.Fs, std.tasks.Tasks } {
     let net = route(p.ip)
-    if net.is_empty() { return "Gunakan IPv4 privat LAN atau IPv4 Tailscale Ubuntu." }
+    if net.is_empty() { return "Masukkan IPv4 LAN privat atau Tailscale dari laptop Ubuntu." }
     if !account(p.user) { return "Isi akun Ubuntu dengan huruf kecil, angka, tanda hubung atau garis bawah." }
-    if drop != 0 { return dropped(p,drop) }
+    if drop != 0 { return dropped(p,ui,drop) }
     if id == 3 { return refresh(p,ui,mut files) }
     if id == 4 {
         let index = Win.send(ui.files,392,0,0)
         if index >= files.len() { return "Pilih berkas Ubuntu terlebih dahulu." }
-        if (download(p,files[index]) ?? false) { return "Berkas tersimpan di folder BloodDesk Windows." }
+        if request(p,ui,.Save(files[index].clone())).is_some() { return "Berkas tersimpan di folder BloodDesk Windows." }
         return "Unduhan gagal. Periksa koneksi, batas 64 MiB dan nama yang sudah ada."
     }
     if id == 5 || id == 6 {
         let reboot = id == 5
         let prompt = if reboot { c"Mulai ulang Ubuntu? Pekerjaan yang belum disimpan bisa hilang." } else { c"Matikan Ubuntu? Anda perlu menyalakannya kembali secara lokal." }
         if Win.confirm(ui.window,prompt,c"Konfirmasi daya Ubuntu",0x134) != 6 { return "Dibatalkan." }
-        let result: Option<str> = try run(p,if reboot { "reboot" } else { "poweroff" })
+        let result = request(p,ui,.Command(if reboot { "reboot" } else { "poweroff" }))
         if result.is_some() { return "Ubuntu menerima permintaan daya." }
         return "Belum ada konfirmasi. Periksa koneksi dan izin daya Ubuntu."
     }
-    let state = run(p,"status") ?? ""
-    match state {
+    let state = request(p,ui,.Command("status")) ?? ""
+    match state.trim() {
         "READY" => {
             if id == 1 { return "$net terhubung. Sesi fisik Ubuntu aktif." }
             if (launch(p) ?? false) { return "Setujui akses monitor dan input di Ubuntu dalam 90 detik." }
@@ -117,35 +240,97 @@ fn action(p: Peer, ui: Panel, id: u64, drop: u64, mut files: Vec<str>) -> str ne
     }
 }
 
-fn manage(home: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs } {
-    let f = Win.font(-16,0,0,0,400,0,0,0,1,0,0,5,0,c"Segoe UI")
-    let h = Win.font(-29,0,0,0,600,0,0,0,1,0,0,5,0,c"Segoe UI")
+fn manage(home: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, std.tasks.Tasks } {
+    let token = 0u64
+    if Win.startup(mut token,Startup {},0) != 0 { return 2 }
+    defer Win.shutdown(token)
+    let f = Win.font(-15,0,0,0,400,0,0,0,1,0,0,5,0,c"Segoe UI")
+    let h = Win.font(-21,0,0,0,600,0,0,0,1,0,0,5,0,c"Segoe UI")
+    let strong = Win.font(-16,0,0,0,600,0,0,0,1,0,0,5,0,c"Segoe UI")
+    let small = Win.font(-14,0,0,0,400,0,0,0,1,0,0,5,0,c"Segoe UI")
+    let icons = Win.font(-18,0,0,0,400,0,0,0,1,0,0,5,0,c"Segoe MDL2 Assets")
+    let mini = Win.font(-15,0,0,0,400,0,0,0,1,0,0,5,0,c"Segoe MDL2 Assets")
     defer { let _ = Win.delete(f); let _ = Win.delete(h) }
-    let w = Win.create(0,c"BloodDesk",c"Blood Desk",0x10ca0000,120,90,780,540,0,0,Win.module(0),0)
+    defer { let _ = Win.delete(strong); let _ = Win.delete(small); let _ = Win.delete(icons); let _ = Win.delete(mini) }
+    let bounds = Bounds { w: 932,h: 602 }
+    let _ = Win.adjust(mut bounds,0x02ca0000,0,0)
+    let w = Win.create(0,c"BloodDesk",c"Blood Desk",0x02ca0000,80,40,bounds.w-bounds.l,bounds.h-bounds.t,0,0,Win.module(0),0)
     if w == 0 { return 2 }
     defer { let _ = Win.destroy(w) }
-    let ui = panel(w,f,h)
+    dark(w)
+    reduced_motion(w)
+    let _ = Win.store(w,c"panel",1)
+    let _ = Win.store(w,c"icons",icons)
+    let _ = Win.store(w,c"small",mini)
+    let _ = Win.store(w,c"strong",strong)
+    let ui = panel(w,f,h,strong,small)
+    let _ = Win.show(w,5)
+    let _ = Win.focus(ui.ip)
     let files: Vec<str> = []
+    let rows: Vec<str> = []
+    let mouse = false
     let m = Message {}
     while Win.get(mut m,0,0,0) > 0 {
         if m.id == 32784 { break }
+        if m.id == 275 { animate(w,m.param); continue }
+        if m.id == 513 { mouse = true; let _ = Win.store(w,c"keyboard",0) }
+        if m.window == w && m.id == 513 {
+            let x = m.data & 65535
+            let y = (m.data >> 16) & 65535
+            if x >= 28 && x < 304 {
+                if y >= 175 && y < 219 { let _ = Win.focus(ui.ip) }
+                if y >= 261 && y < 305 { let _ = Win.focus(ui.user) }
+            }
+        }
+        if m.id == 256 { mouse = false; let _ = Win.store(w,c"keyboard",1) }
+        if m.id == 512 || m.id == 675 { highlight(w,m.window,m.id == 512) }
         let drop = if m.id == 33331 { m.param } else { 0u64 }
         let id = if m.id == 33041 { m.param & 65535 } else { 0u64 }
+        if m.id == 256 && m.param == 13 {
+            let selected = Win.id(m.window)
+            if selected == 101 || selected == 102 { id = 2 }
+            if selected == 103 { id = 4 }
+            if selected >= 1 && selected <= 8 { id = selected.to_u64() }
+            if (m.data & 0x40000000) != 0 { continue }
+        }
+        if id == 7 || id == 8 { tabs(ui,id == 8,files.len(),rows,mouse); continue }
+        if id == 115 || id == 116 { let _ = Win.focus(if id == 115 { ui.ip } else { ui.user }) }
+        if id == 103 && (m.param >> 16) == 1 { let _ = Win.enable(Win.child(w,4),1) }
+        if (id == 101 || id == 102) && (m.param >> 16 == 256 || m.param >> 16 == 512) { let _ = Win.redraw(w,0,1) }
         if (id == 101 || id == 102) && (m.param >> 16) == 768 {
             files.clear()
             let _ = Win.send(ui.files,388,0,0)
-            text(ui.status,"Pilih Periksa untuk menguji koneksi.")
+            list_state(ui,0,false)
+            let net = route(value(ui.ip))
+            text(Win.child(w,114),if net.is_empty() { "LAN atau Tailscale" } else { net })
+            let _ = Win.store(ui.status,c"error",0)
+            let _ = Win.title(ui.status,c"Pilih Periksa untuk menguji koneksi.")
         }
         if m.window == ui.files && m.id == 514 {
-            let x = m.data & 65535
-            let y = (m.data >> 16) & 65535
-            if x >= 358 && x <= 702 && y < 146 { id = 4 }
+            let x = (m.data & 65535).to_i32()
+            let y = ((m.data >> 16) & 65535).to_i32()
+            let _ = Win.dispatch(m)
+            if !drop_target(x,y-192) { continue }
+            id = 4
         }
         if drop != 0 || (id >= 1 && id <= 6) {
             let p = Peer { ip: value(ui.ip), user: value(ui.user), home: home.clone() }
-            text(ui.status,"Menghubungi Ubuntu…")
-            text(ui.status,action(p,ui,id,drop,mut files))
+            if !route(p.ip).is_empty() && account(p.user) {
+                let _ = Win.store(ui.status,c"error",0)
+                text_plain(ui.status,"Menghubungi Ubuntu…")
+                let _ = Win.update(ui.status)
+            }
+            let result = action(p,ui,id,drop,mut files)
+            let bad = route(p.ip).is_empty() || !account(p.user) || result.contains("gagal") || result.starts_with("Tidak dapat")
+            let _ = Win.store(ui.status,c"error",if bad { 1 } else { 0 })
+            if mouse || drop != 0 { text(ui.status,result) } else { let _ = Win.store(ui.status,c"fade",0); text_plain(ui.status,result) }
+            let label = match id {
+                1 => "Periksa koneksi", 2 => "Buka desktop", 3 => "Muat ulang", 4 => "Unduh berkas", 5 => "Mulai ulang", 6 => "Matikan Ubuntu", _ => "Kirim berkas"
+            }
+            remember(mut rows,"$label\r\n$result")
+            if Win.prop(w,c"history") == 1 { tabs(ui,true,files.len(),rows,false) }
             if drop != 0 { Win.finish(drop) }
+            continue
         }
         if Win.dialog(w,mut m) == 0 {
             let _ = Win.translate(m)
@@ -157,7 +342,7 @@ fn manage(home: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs } {
 
 pub fn main() -> u8 {
     if false { let _ = procedure(0,0,0,0) }
-    provide { std.sys.Host, Win } {
+    provide { std.sys.Host, Win, std.tasks.PoolTasks } {
         let home = std.sys.Env.var("USERPROFILE") ?? ""
         if home.is_empty() || !register() { return 2 }
         let args = std.os.args()

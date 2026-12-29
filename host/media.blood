@@ -2,6 +2,12 @@ namespace host
 
 @derive(Copy) @repr(C) struct PollFd { fd: i32 = 0, events: i16 = 1, returned: i16 = 0 }
 
+// Two consecutive Linux pollfd records for the SSH input and video pipes.
+@derive(Copy) @repr(C) struct Channels {
+    reader: i32 = 0, want_read: i16 = 1, readable: i16 = 0,
+    writer: i32 = 1, want_write: i16 = 4, writable: i16 = 0
+}
+
 extern service Media {
     fn init(argc: u64, argv: u64) = "gst_init"
     fn parse(line: std.ffi.CStr, mut error: u64) -> u64 = "gst_parse_launch"
@@ -14,6 +20,10 @@ extern service Media {
     fn extract(buf: u64, offset: u64, @ptr mut data: [u8], size: u64) -> u64 = "gst_buffer_extract"
     fn free(sample: u64) = "gst_sample_unref"
     fn poll(mut fd: PollFd, count: u64, ms: i32) -> i32 = "poll"
+    fn wait(mut pair: Channels, count: u64, ms: i32) -> i32 = "poll"
+    fn put(fd: i32, @ptr bytes: [u8], count: u64) -> i64 = "write"
+    fn make_pipe(@ptr mut fds: [i32], flags: i32) -> i32 = "pipe2"
+    fn close(fd: i32) -> i32 = "close"
     fn read(fd: i32, @ptr mut data: [u8], size: u64) -> i64 = "read"
     fn caps(sample: u64) -> u64 = "gst_sample_get_caps"
     fn info(caps: u64, index: u32) -> u64 = "gst_caps_get_structure"
@@ -50,7 +60,28 @@ fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut pos: u64) -> boo
     true
 }
 
-fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Media, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut pos: u64) -> bool needs { Portal, Media } {
+    let pair = Channels { reader: if screen.session == 0 { -1 } else { 0 } }
+    let offset = 0u64
+    while offset < bytes.len() {
+        let n = Media.wait(mut pair,2,10)
+        if n < 0 || (pair.writable & 56) != 0 { return false }
+        if screen.session != 0 {
+            while Portal.pump(0,0) != 0 {}
+            if Portal.state(screen.session) != 1 { return false }
+            if pair.readable != 0 && !input(screen.session,screen.node,w,h,mut data,mut pos) { return false }
+        }
+        if (pair.writable & 4) == 0 { continue }
+        // A larger blocking write can stall input even after POLLOUT. Linux PIPE_BUF = 4096.
+        let end = std.num.min(offset+4096,bytes.len())
+        let wrote = Media.put(1,bytes[offset..end],end-offset)
+        if wrote <= 0 { return false }
+        offset += wrote.to_u64()
+    }
+    true
+}
+
+fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Media } fails { std.Malformed } {
     let s = screen.session
     Media.init(0,0)
     let err = 0u64
@@ -72,7 +103,6 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
     let h = 0i32
     let sent = 0u64
     let frame = std.bytes.Bytes.new()
-    let pixels: Vec<u8> = []
     let _ = Portal.alarm(20)
     loop {
         if s != 0 {
@@ -82,7 +112,7 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
             let height = if screen.height > 0 { screen.height } else { h }
             if w > 0 && !input(s,screen.node,width,height,mut data.items.slice_mut(0,12),mut pos) { return 0 }
         }
-        let sample = Media.pull(sink,4000000)
+        let sample = Media.pull(sink,1000000)
         if sample == 0 {
             if Media.eos(sink) != 0 { return 5 }
             continue
@@ -98,10 +128,11 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
         frame.push_u32_le(w.to_u32())
         frame.push_u32_le(h.to_u32())
         if sent == 0 { let _ = Portal.alarm(0) }
-        if pixels.len() < len { pixels = Vec.filled<u8>(len+8192,0) }
-        if Media.extract(buf,0,mut pixels.items.slice_mut(0,len),len) != len { return 5 }
-        std.sys.Stdio.write_out(frame.view_of())?
-        std.sys.Stdio.write_out(pixels[0..len])?
+        frame.resize(len+12,0)
+        if Media.extract(buf,0,mut frame.slice_mut(12,len+12),len) != len { return 5 }
+        let width = if screen.width > 0 { screen.width } else { w }
+        let height = if screen.height > 0 { screen.height } else { h }
+        if !send_frame(screen,width,height,frame.view_of(),mut data.items.slice_mut(0,12),mut pos) { return 5 }
         sent += 1
         if sent == limit { return 0 }
     }
