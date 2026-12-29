@@ -16,7 +16,7 @@ fn status(uid: u32) -> str needs { std.sys.Process } fails { std.sys.IoError, st
 
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
     if false { ready(0,0,0) }
-    provide { std.sys.Host, Portal, Media } {
+    provide { std.sys.Host, Portal, Media, Ei } {
         let uid = Portal.uid()
         let cmd = std.sys.Env.var("SSH_ORIGINAL_COMMAND") ?? "status"
         if std.sys.Env.arg(0) == .Some("--test-delta") {

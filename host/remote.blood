@@ -1,0 +1,124 @@
+namespace host
+
+extern service Ei {
+    fn create(data: u64) -> u64 = "ei_new_sender"
+    fn name(ctx: u64, name: std.ffi.CStr) = "ei_configure_name"
+    fn backend(ctx: u64, fd: i32) -> i32 = "ei_setup_backend_fd"
+    fn release(ctx: u64) -> u64 = "ei_unref"
+    fn dispatch(ctx: u64) = "ei_dispatch"
+    fn event(ctx: u64) -> u64 = "ei_get_event"
+    fn done(event: u64) -> u64 = "ei_event_unref"
+    fn kind(event: u64) -> u32 = "ei_event_get_type"
+    fn seat(event: u64) -> u64 = "ei_event_get_seat"
+    fn device(event: u64) -> u64 = "ei_event_get_device"
+    fn bind(seat: u64, ...abs: u32, keyboard: u32, wheel: u32, button: u32, end: u64) = "ei_seat_bind_capabilities"
+    fn can(device: u64, cap: u32) -> bool = "ei_device_has_capability"
+    fn hold(device: u64) -> u64 = "ei_device_ref"
+    fn drop(device: u64) -> u64 = "ei_device_unref"
+    fn area(device: u64, index: u64) -> u64 = "ei_device_get_region"
+    fn left(area: u64) -> u32 = "ei_region_get_x"
+    fn top(area: u64) -> u32 = "ei_region_get_y"
+    fn width(area: u64) -> u32 = "ei_region_get_width"
+    fn height(area: u64) -> u32 = "ei_region_get_height"
+    fn mapping(area: u64) -> u64 = "ei_region_get_mapping_id"
+    fn compare(a: u64, b: u64) -> i32 = "g_strcmp0"
+    fn begin(device: u64, sequence: u32) = "ei_device_start_emulating"
+    fn position(device: u64, x: f64, y: f64) = "ei_device_pointer_motion_absolute"
+    fn button(device: u64, code: u32, down: bool) = "ei_device_button_button"
+    fn key(device: u64, code: u32, down: bool) = "ei_device_keyboard_key"
+    fn scroll(device: u64, x: i32, y: i32) = "ei_device_scroll_discrete"
+    fn frame(device: u64, time: u64) = "ei_device_frame"
+    fn now(ctx: u64) -> u64 = "ei_now"
+}
+
+// `region` is borrowed from `pointer`. `mapping` names the shared monitor.
+@derive(Copy) struct Remote {
+    ctx: u64 = 0, mapping: u64 = 0, pointer: u64 = 0, area: u64 = 0, keyboard: u64 = 0, sequence: u32 = 0
+}
+
+fn attach(fd: i32, mapping: u64) -> Remote needs { Ei } {
+    if fd < 0 { return Remote {} }
+    let ctx = Ei.create(0)
+    if ctx == 0 { return Remote {} }
+    Ei.name(ctx,c"Blood Desk")
+    if Ei.backend(ctx,fd) != 0 {
+        let _ = Ei.release(ctx)
+        return Remote {}
+    }
+    Remote { ctx: ctx, mapping: mapping }
+}
+
+fn forget(mut r: Remote, device: u64) needs { Ei } {
+    if device == 0 { return }
+    if device == r.pointer { let _ = Ei.drop(device); r.pointer = 0; r.area = 0 }
+    if device == r.keyboard { let _ = Ei.drop(device); r.keyboard = 0 }
+}
+
+fn detach(mut r: Remote) needs { Ei } {
+    forget(mut r,r.pointer)
+    forget(mut r,r.keyboard)
+    if r.ctx != 0 { let _ = Ei.release(r.ctx) }
+    r.ctx = 0
+}
+
+fn shared_region(r: Remote, device: u64) -> u64 needs { Ei } {
+    let i = 0u64
+    loop {
+        let area = Ei.area(device,i)
+        if area == 0 || r.mapping == 0 || Ei.compare(Ei.mapping(area),r.mapping) == 0 { return area }
+        i += 1
+    }
+}
+
+fn resume(mut r: Remote, device: u64) needs { Ei } {
+    // EI_DEVICE_CAP_POINTER_ABSOLUTE = 2, EI_DEVICE_CAP_KEYBOARD = 4.
+    let area = if Ei.can(device,2) { shared_region(r,device) } else { 0u64 }
+    let keyboard = Ei.can(device,4)
+    if area == 0 && !keyboard { return }
+    if area != 0 {
+        forget(mut r,r.pointer)
+        r.pointer = Ei.hold(device)
+        r.area = area
+    }
+    if keyboard {
+        forget(mut r,r.keyboard)
+        r.keyboard = Ei.hold(device)
+    }
+    r.sequence += 1
+    Ei.begin(device,r.sequence)
+}
+
+fn pump(mut r: Remote) -> bool needs { Ei } {
+    if r.ctx == 0 { return true }
+    Ei.dispatch(r.ctx)
+    loop {
+        let event = Ei.event(r.ctx)
+        if event == 0 { return true }
+        defer { let _ = Ei.done(event) }
+        match Ei.kind(event) {
+            2 => return false
+            3 => Ei.bind(Ei.seat(event),2,4,16,32,0)
+            6 | 7 => forget(mut r,Ei.device(event))
+            8 => resume(mut r,Ei.device(event))
+            _ => {}
+        }
+    }
+}
+
+// Video pixels to the compositor's logical units, which differ when Ubuntu scales the monitor.
+fn place(fraction: u32, pixels: i32, origin: u32, logical: u32) -> f64 {
+    let pixel = (fraction.to_u64()*(pixels-1).to_u64()+32767)/65535
+    origin.to_f64()+pixel.to_f64()*logical.to_f64()/pixels.to_f64()
+}
+
+fn emit(mut r: Remote, kind: u32, a: u32, b: u32, w: i32, h: i32) needs { Ei } {
+    let device = if kind == 3 { r.keyboard } else { r.pointer }
+    if device == 0 { return }
+    match kind {
+        1 => Ei.position(device,place(a,w,Ei.left(r.area),Ei.width(r.area)),place(b,h,Ei.top(r.area),Ei.height(r.area)))
+        2 => Ei.button(device,a,b == 1)
+        3 => Ei.key(device,a,b == 1)
+        _ => Ei.scroll(device,0,if a == 1 { -120 } else { 120 })
+    }
+    Ei.frame(device,Ei.now(r.ctx))
+}

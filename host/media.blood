@@ -40,7 +40,12 @@ fn word(v: [u8], i: u64) -> u32 {
     v[i].to_u32() | (v[i+1].to_u32() << 8) | (v[i+2].to_u32() << 16) | (v[i+3].to_u32() << 24)
 }
 
-fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut flow: Flow) -> bool needs { Portal, Media } {
+fn alive(s: u64, mut flow: Flow) -> bool needs { Portal, Ei } {
+    while Portal.pump(0,0) != 0 {}
+    Portal.state(s) == 1 && pump(mut flow.remote)
+}
+
+fn input(w: i32, h: i32, mut data: [u8], mut flow: Flow) -> bool needs { Media, Ei } {
     let fd = PollFd {}
     for _i in 0..64u64 {
         let rc = Media.poll(mut fd, 1, 0)
@@ -59,27 +64,20 @@ fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut flow: Flow) -> b
             continue
         }
         if !valid_event(kind,a,b) { return false }
-        match kind {
-            1 => Portal.position(s,node,a.to_f64()*(w-1).to_f64()/65535.0,b.to_f64()*(h-1).to_f64()/65535.0)
-            2 => Portal.button(s,a.to_i32(),b.to_i32())
-            3 => Portal.key(s,0,a.to_i32(),b.to_i32())
-            4 => Portal.scroll(s,1,if a == 1 { -1 } else { 1 })
-            _ => return false
-        }
+        emit(mut flow.remote,kind,a,b,w,h)
     }
     true
 }
 
-fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut flow: Flow) -> bool needs { Portal, Media } {
+fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut flow: Flow) -> bool needs { Portal, Media, Ei } {
     let pair = Channels { reader: if screen.session == 0 { -1 } else { 0 } }
     let offset = 0u64
     while offset < bytes.len() {
         let n = Media.wait(mut pair,2,10)
         if n < 0 || (pair.writable & 56) != 0 { return false }
         if screen.session != 0 {
-            while Portal.pump(0,0) != 0 {}
-            if Portal.state(screen.session) != 1 { return false }
-            if pair.readable != 0 && !input(screen.session,screen.node,w,h,mut data,mut flow) { return false }
+            if !alive(screen.session,mut flow) { return false }
+            if pair.readable != 0 && !input(w,h,mut data,mut flow) { return false }
         }
         if (pair.writable & 4) == 0 { continue }
         // A larger blocking write can stall input even after POLLOUT. Linux PIPE_BUF = 4096.
@@ -91,8 +89,10 @@ fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut f
     true
 }
 
-fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Media } fails { std.Malformed } {
+fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Media, Ei } fails { std.Malformed } {
     let s = screen.session
+    let flow = Flow { delta: screen.delta, remote: screen.remote }
+    defer detach(mut flow.remote)
     Media.init(0,0)
     let err = 0u64
     let pipe = provide { std.mem.Arena } {
@@ -108,7 +108,6 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
     defer Portal.release(sink)
     if Media.state(pipe,4) == 0 { return 5 }
     defer { let _ = Media.state(pipe,1) }
-    let flow = Flow { delta: screen.delta }
     let enc = if screen.delta { Media.encoder() } else { 0u64 }
     if screen.delta && enc == 0 { return 5 }
     defer { if enc != 0 { let _ = Media.destroy(enc) } }
@@ -121,11 +120,8 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
     let _ = Portal.alarm(20)
     loop {
         if s != 0 {
-            while Portal.pump(0,0) != 0 {}
-            if Portal.state(s) != 1 { return 3 }
-            let width = if screen.width > 0 { screen.width } else { w }
-            let height = if screen.height > 0 { screen.height } else { h }
-            if w > 0 && !input(s,screen.node,width,height,mut data.items.slice_mut(0,12),mut flow) { return 0 }
+            if !alive(s,mut flow) { return 3 }
+            if w > 1 && h > 1 && !input(w,h,mut data.items.slice_mut(0,12),mut flow) { return 0 }
             if blocked(flow) {
                 let fd = PollFd {}
                 if Media.poll(mut fd,1,5) < 0 { return 5 }
@@ -160,9 +156,7 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
             if Media.extract(buf,0,mut frame.slice_mut(12,len+12),len) != len { return 5 }
         }
         if sent == 0 { let _ = Portal.alarm(0) }
-        let width = if screen.width > 0 { screen.width } else { w }
-        let height = if screen.height > 0 { screen.height } else { h }
-        if !send_frame(screen,width,height,frame.view_of(),mut data.items.slice_mut(0,12),mut flow) { return 5 }
+        if !send_frame(screen,w,h,frame.view_of(),mut data.items.slice_mut(0,12),mut flow) { return 5 }
         if screen.delta && s != 0 { flow.pending += 1 }
         sent += 1
         if sent == limit { return 0 }

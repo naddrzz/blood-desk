@@ -1,5 +1,107 @@
 namespace host
 
+// Stands in for Mutter: one 1920x1080 monitor at 125 percent, so 1536x864 logical.
+extern service Compositor {
+    fn create(data: u64) -> u64 = "eis_new"
+    fn backend(ctx: u64) -> i32 = "eis_setup_backend_fd"
+    fn client_fd(ctx: u64) -> i32 = "eis_backend_fd_add_client"
+    fn dispatch(ctx: u64) = "eis_dispatch"
+    fn event(ctx: u64) -> u64 = "eis_get_event"
+    fn done(event: u64) -> u64 = "eis_event_unref"
+    fn kind(event: u64) -> u32 = "eis_event_get_type"
+    fn client(event: u64) -> u64 = "eis_event_get_client"
+    fn seat(event: u64) -> u64 = "eis_event_get_seat"
+    fn connect(client: u64) = "eis_client_connect"
+    fn new_seat(client: u64, name: std.ffi.CStr) -> u64 = "eis_client_new_seat"
+    fn seat_can(seat: u64, cap: u32) = "eis_seat_configure_capability"
+    fn add_seat(seat: u64) = "eis_seat_add"
+    fn new_device(seat: u64) -> u64 = "eis_seat_new_device"
+    fn device_can(device: u64, cap: u32) = "eis_device_configure_capability"
+    fn new_region(device: u64) -> u64 = "eis_device_new_region"
+    fn offset(area: u64, x: u32, y: u32) = "eis_region_set_offset"
+    fn size(area: u64, w: u32, h: u32) = "eis_region_set_size"
+    fn map(area: u64, id: std.ffi.CStr) = "eis_region_set_mapping_id"
+    fn add_region(area: u64) = "eis_region_add"
+    fn add_device(device: u64) = "eis_device_add"
+    fn resume(device: u64) = "eis_device_resume"
+    fn x(event: u64) -> f64 = "eis_event_pointer_get_absolute_x"
+    fn y(event: u64) -> f64 = "eis_event_pointer_get_absolute_y"
+    fn button(event: u64) -> u32 = "eis_event_button_get_button"
+    fn wheel(event: u64) -> i32 = "eis_event_scroll_get_discrete_dy"
+    fn key(event: u64) -> u32 = "eis_event_keyboard_get_key"
+}
+
+struct Seen { points: Vec<f64> = [], codes: Vec<u32> = [] }
+
+fn serve(ctx: u64, mut seen: Seen) needs { Compositor } {
+    Compositor.dispatch(ctx)
+    loop {
+        let event = Compositor.event(ctx)
+        if event == 0 { return }
+        defer { let _ = Compositor.done(event) }
+        match Compositor.kind(event) {
+            1 => {
+                let client = Compositor.client(event)
+                Compositor.connect(client)
+                let seat = Compositor.new_seat(client,c"seat")
+                for cap in [2u32,4,16,32] { Compositor.seat_can(seat,cap) }
+                Compositor.add_seat(seat)
+            }
+            3 => {
+                let pointer = Compositor.new_device(Compositor.seat(event))
+                for cap in [2u32,16,32] { Compositor.device_can(pointer,cap) }
+                let other = Compositor.new_region(pointer)
+                Compositor.size(other,1000,800)
+                Compositor.map(other,c"other")
+                Compositor.add_region(other)
+                let shared = Compositor.new_region(pointer)
+                Compositor.offset(shared,1000,0)
+                Compositor.size(shared,1536,864)
+                Compositor.map(shared,c"shared")
+                Compositor.add_region(shared)
+                Compositor.add_device(pointer)
+                Compositor.resume(pointer)
+                let keyboard = Compositor.new_device(Compositor.seat(event))
+                Compositor.device_can(keyboard,4)
+                Compositor.add_device(keyboard)
+                Compositor.resume(keyboard)
+            }
+            400 => { seen.points.push(Compositor.x(event)); seen.points.push(Compositor.y(event)) }
+            500 => seen.codes.push(Compositor.button(event))
+            603 => seen.codes.push(Compositor.wheel(event).to_u32())
+            700 => seen.codes.push(Compositor.key(event))
+            _ => {}
+        }
+    }
+}
+
+test "a click on a 125 percent monitor lands on the pixel the viewer pointed at" {
+    provide { Compositor, Ei } {
+        let ctx = Compositor.create(0)
+        assert Compositor.backend(ctx) == 0
+        let remote = attach(Compositor.client_fd(ctx),c"shared".as_ptr())
+        defer detach(mut remote)
+        let seen = Seen {}
+        for _i in 0..20u64 {
+            serve(ctx,mut seen)
+            assert pump(mut remote)
+        }
+        // Viewer fractions for pixels (0,0), (1500,900) and (1919,1079).
+        for p in [(0u32,0u32),(51228,54664),(65535,65535)] { emit(mut remote,1,p.0,p.1,1920,1080) }
+        emit(mut remote,2,272,1,1920,1080)
+        emit(mut remote,3,30,1,1920,1080)
+        emit(mut remote,4,0,0,1920,1080)
+        serve(ctx,mut seen)
+        assert seen.points.len() == 6 && seen.codes == [272u32,30,120]
+        let pixels = [0.0f64,0.0,1500.0,900.0,1919.0,1079.0]
+        for i in 0..6u64 {
+            let origin = if i%2 == 0 { 1000.0 } else { 0.0 }
+            let error = (seen.points[i]-origin)*1.25-pixels[i]
+            assert error > -0.02 && error < 0.02
+        }
+    }
+}
+
 test "a small change on a 1080p desktop needs only the affected blocks" {
     provide { Media } {
     let size = 1920u64*1080*4

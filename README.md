@@ -1,6 +1,8 @@
-# Blood Desk 0.3.0 (pratinjau)
+# Blood Desk 0.3.1 (pratinjau)
 
-Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.0_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.0 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.0 memerlukan host 0.3.0 untuk membuka layar. Host baru masih menerima klien 0.2.1.
+Versi 0.3.1 memperbaiki posisi kursor saat skala layar Ubuntu bukan 100%. Input dikirim lewat libei. Hanya host Ubuntu yang berubah, klien Windows 0.3.0 tetap dipakai.
+
+Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.1_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.0 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.0 memerlukan host 0.3.0 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1.
 
 Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
@@ -36,7 +38,7 @@ Salin **hanya `blood_desk.pub`** ke folder home Ubuntu lewat media tepercaya. Ca
 Letakkan paket `.deb` di folder aktif terminal. Ketergantungan `openssh-server` dapat mengaktifkan SSH umum di port 22 pada instalasi baru. Periksa kebijakan firewall sebelum memasang. Blood Desk hanya memerlukan port TCP 48222. Bila SSH umum belum terpasang dan tidak diperlukan, cegah aktivasi otomatis dengan `sudo systemctl mask ssh.socket ssh.service` sebelum memasang. Jangan lakukan ini bila layanan tersebut sedang digunakan.
 
 ```bash
-sudo apt install ./blood-desk-host_0.3.0_amd64.deb
+sudo apt install ./blood-desk-host_0.3.1_amd64.deb
 ssh-keygen -lf "$HOME/blood_desk.pub"
 ```
 
@@ -131,7 +133,7 @@ mt.exe -nologo -manifest deploy\controls.manifest '-inputresource:dist\BloodDesk
 Ubuntu 26.04 x64, dari root repositori:
 
 ```bash
-sudo apt install clang lld make libportal-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire libturbojpeg0-dev
+sudo apt install clang lld make libportal-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire libturbojpeg0-dev libei-dev libeis-dev
 make deb
 ./dist/blood-desk-host --test-frame > sample.bin
 ./dist/blood-desk-host --test-delta > delta.bin

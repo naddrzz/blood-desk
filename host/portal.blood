@@ -14,10 +14,7 @@ extern service Portal {
     fn streams(s: u64) -> u64 = "xdp_session_get_streams"
     fn pipewire(s: u64) -> i32 = "xdp_session_open_pipewire_remote"
     fn close(s: u64) = "xdp_session_close"
-    fn position(s: u64, node: u32, x: f64, y: f64) = "xdp_session_pointer_position"
-    fn button(s: u64, code: i32, down: i32) = "xdp_session_pointer_button"
-    fn key(s: u64, sym: i32, code: i32, down: i32) = "xdp_session_keyboard_key"
-    fn scroll(s: u64, axis: i32, steps: i32) = "xdp_session_pointer_axis_discrete"
+    fn input(s: u64, err: u64) -> i32 = "xdp_session_connect_to_eis"
     fn pump(ctx: u64, wait: i32) -> i32 = "g_main_context_iteration"
     fn retain(obj: u64) -> u64 = "g_object_ref"
     fn release(obj: u64) = "g_object_unref"
@@ -27,7 +24,7 @@ extern service Portal {
     fn child(v: u64, index: u64) -> u64 = "g_variant_get_child_value"
     fn number(v: u64) -> u32 = "g_variant_get_uint32"
     fn lookup(v: u64, key: std.ffi.CStr, expected: u64) -> u64 = "g_variant_lookup_value"
-    fn signed(v: u64) -> i32 = "g_variant_get_int32"
+    fn text(v: u64, len: u64) -> u64 = "g_variant_get_string"
     fn free(v: u64) = "g_variant_unref"
     @c_symbol("desk_ready") fn callback() -> std.ffi.CFn<u64>
 }
@@ -48,22 +45,9 @@ fn wait_for(obj: u64) -> u64 needs { Portal } {
     }
 }
 
-@derive(Copy) struct Screen { session: u64 = 0, node: u32 = 0, width: i32 = 0, height: i32 = 0, delta: bool = false }
+@derive(Copy) struct Screen { session: u64 = 0, delta: bool = false, remote: Remote = Remote {} }
 
-fn logical_size(s: u64, node: u32, stream: u64) -> Screen needs { Portal } {
-    let props = Portal.child(stream,1)
-    defer Portal.free(props)
-    let size = Portal.lookup(props,c"size",0)
-    if size == 0 { return Screen { session: s, node: node } }
-    defer Portal.free(size)
-    let x = Portal.child(size,0)
-    defer Portal.free(x)
-    let y = Portal.child(size,1)
-    defer Portal.free(y)
-    Screen { session: s, node: node, width: Portal.signed(x), height: Portal.signed(y) }
-}
-
-fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media } fails { std.Malformed } {
+fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media, Ei } fails { std.Malformed } {
     provide { std.mem.Arena } {
         let bus = std.ffi.CStr.from_str("unix:path=/run/user/$uid/bus")?
         if Portal.set_env(c"DBUS_SESSION_BUS_ADDRESS", bus, 1) != 0 { return 2 }
@@ -72,8 +56,8 @@ fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media } fails { std.Malfor
     let p = Portal.create()
     if p == 0 { return 2 }
     defer Portal.release(p)
-    // XDP_CURSOR_MODE_HIDDEN: the Windows pointer is already drawn locally.
-    Portal.request(p, 3, 1, 0, 1, 0, Portal.callback(), 0)
+    // XDP_CURSOR_MODE_HIDDEN = 1: the Windows pointer is already drawn locally. EMBEDDED = 2.
+    Portal.request(p, 3, 1, 0, if delta { 1 } else { 2 }, 0, Portal.callback(), 0)
     let created = wait_for(p)
     let s = Portal.finish(p, created, 0)
     Portal.release(created)
@@ -95,7 +79,13 @@ fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media } fails { std.Malfor
     let node = Portal.number(id)
     let fd = Portal.pipewire(s)
     if fd < 0 { return 4 }
-    let screen = logical_size(s,node,stream)
-    screen.delta = delta
-    broadcast(screen, "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
+    let props = Portal.child(stream,1)
+    defer Portal.free(props)
+    let mapping = Portal.lookup(props,c"mapping_id",0)
+    defer { if mapping != 0 { Portal.free(mapping) } }
+    // Not xdp_session_pointer_position: the portal rejects positions past the logical size,
+    // yet Mutter still divides them by the monitor scale.
+    let remote = attach(Portal.input(s,0),if mapping == 0 { 0 } else { Portal.text(mapping,0) })
+    if remote.ctx == 0 { return 6 }
+    broadcast(Screen { session: s, delta: delta, remote: remote }, "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
 }
