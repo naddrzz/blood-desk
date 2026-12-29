@@ -166,8 +166,12 @@ fn background(w: u64,dc: u64) needs { Win } {
     indicator(w,dc)
     block(dc,28,480,276,1,line)
     let icons = Win.prop(w,c"icons")
-    box(dc,28,20,38,38,10,primary,primary)
-    icon(dc,icons,0xe7f4,28,20,38,38,ink)
+    // Resource 1 comes from deploy/blood-desk.ico, which has a 38 pixel image for this spot.
+    let logo = Win.load_icon(Win.module(0),1,1,38,38,0)
+    if logo != 0 {
+        let _ = Win.draw_icon(dc,28,20,logo,38,38,0,0,3)
+        let _ = Win.free_icon(logo)
+    }
     box(dc,364,20,38,38,19,0x275bce,0x275bce)
     caption(dc,Win.prop(w,c"strong"),c"U",364,20,38,38,ink)
     for i in 0..2u64 {

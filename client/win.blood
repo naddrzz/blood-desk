@@ -62,6 +62,10 @@ extern service Win {
     fn module(name: u64) -> u64 = "GetModuleHandleA"
     fn executable(inst: u64, @ptr mut path: [u8], len: u32) -> u32 = "GetModuleFileNameA"
     fn cursor(inst: u64, id: u64) -> u64 = "LoadCursorA"
+    fn app_icon(inst: u64, id: u64) -> u64 = "LoadIconA"
+    fn load_icon(inst: u64, id: u64, kind: u32, w: i32, h: i32, flags: u32) -> u64 = "LoadImageA"
+    fn draw_icon(dc: u64, x: i32, y: i32, icon: u64, w: i32, h: i32, step: u32, brush: u64, flags: u32) -> i32 = "DrawIconEx"
+    fn free_icon(icon: u64) -> i32 = "DestroyIcon"
     fn register(cls: Class) -> u16 = "RegisterClassExA"
     @c_symbol("desk_proc") fn callback() -> std.ffi.CFn<u64>
     fn default_proc(w: u64, msg: u32, a: u64, b: u64) -> u64 = "DefWindowProcA"
@@ -146,7 +150,7 @@ fn procedure(w: u64, msg: u32, a: u64, b: u64) -> u64 {
 }
 
 fn register() -> bool needs { Win } {
-    let cls = Class { proc: Win.callback().raw(), instance: Win.module(0), cursor: Win.cursor(0,32512), name: c"BloodDesk".as_ptr() }
+    let cls = Class { proc: Win.callback().raw(), instance: Win.module(0), icon: Win.app_icon(Win.module(0),1), cursor: Win.cursor(0,32512), name: c"BloodDesk".as_ptr() }
     Win.register(cls) != 0
 }
 
