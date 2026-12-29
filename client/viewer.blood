@@ -92,7 +92,7 @@ fn take_latest(mut data: std.bytes.Bytes, mut last: std.bytes.Bytes) -> u64 {
     count
 }
 
-fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys.IoError } {
+fn display(w: u64, ip: str, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys.IoError } {
     let precise = Win.resolution(1) == 0
     defer { if precise { let _ = Win.restore(1) } }
     let data = std.bytes.Bytes.new()
@@ -108,6 +108,9 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
     defer { if dragging { let _ = Win.release_capture() } }
     let batch = std.bytes.Bytes.with_capacity(1024)
     let copied = std.bytes.Bytes.new()
+    let ping = open_ping(ip)
+    defer close_ping(mut ping)
+    next_ping(mut ping)
     let synced = 0u32
     loop {
         // Runs before key events, so Ctrl+V in Ubuntu already finds the new text.
@@ -177,21 +180,26 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
             packet(mut batch,5,count,0)
             c.write_all(batch.view_of())?
         }
-        if surface.dc == 0 || (count == 0 && !repaint) { continue }
+        if surface.dc == 0 { continue }
         let sw = surface.w
         let sh = surface.h
+        if count != 0 { frames += 1 }
+        // Runs without new frames too, so a still screen never shows stale numbers.
+        if Win.ticks()-since >= 1000 {
+            next_ping(mut ping)
+            let fps = std.num.max(1,(frames*1000+500)/(Win.ticks()-since))
+            let rate = if frames == 0 { "layar diam" } else { "$fps fps" }
+            let delay = ping_label(ping.ms)
+            text(w,"Ubuntu   |   $sw x $sh   |   $rate   |   $delay   |   Alt+F4 untuk putus")
+            frames = 0
+            since = Win.ticks()
+        } else if rect.w == 0 { text(w,"Ubuntu   |   $sw x $sh   |   Alt+F4 untuk putus") }
+        if count == 0 && !repaint { continue }
         let client = Bounds {}
         let _ = Win.bounds(w,mut client)
         if client.w <= 1 || client.h <= 1 { continue }
         let next = fit(sw,sh,client.w,client.h)
         if !present(w,surface,next,repaint || next.w != rect.w || next.h != rect.h) { return false }
-        if count != 0 { frames += 1 }
-        if Win.ticks()-since >= 1000 {
-            let fps = frames*1000/(Win.ticks()-since+1)
-            text(w,"Ubuntu   |   $sw x $sh   |   $fps fps   |   Alt+F4 untuk putus")
-            frames = 0
-            since = Win.ticks()
-        } else if rect.w == 0 { text(w,"Ubuntu   |   $sw x $sh   |   Alt+F4 untuk putus") }
         rect = next
     }
 }
@@ -222,7 +230,7 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, 
         return if present(w,surface,fit(surface.w,surface.h,1024,600),true) { 0 } else { 3 }
     }
     let child = std.sys.spawn_io(ssh(p,"desktop-v3"), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
-    let ok = display(w,mut child) ?? false
+    let ok = display(w,p.ip,mut child) ?? false
     std.sys.IoChild.abort(move child)
     if !ok {
         let _ = Win.confirm(w,c"Sesi gagal. Pastikan host Ubuntu versi 0.3.2 atau lebih baru, lalu periksa izin berbagi layar dan input.",c"Blood Desk",16)

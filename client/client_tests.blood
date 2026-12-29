@@ -68,6 +68,26 @@ test "the last working connection is remembered and a damaged file is ignored" {
     }
 }
 
+test "ping targets the right computer and reads clearly" {
+    assert address("192.168.1.25") == 0x1901a8c0 && address("100.64.0.1") == 0x01004064
+    assert ping_label(0) == "ping <1 ms" && ping_label(12) == "ping 12 ms" && ping_label(NO_REPLY) == "ping -"
+}
+
+test "native ping reaches this computer" {
+    provide { Win } {
+        let p = open_ping("127.0.0.1")
+        next_ping(mut p)
+        assert p.waiting && Win.signaled(p.event,2000) == 0
+        // The wait above consumed the signal, so read the answer directly.
+        let echo = Echo {}
+        assert Win.echo_parse(p.reply,256) == 1
+        let _ = Win.echo_read(mut echo,p.reply,12)
+        assert echo.from == address("127.0.0.1") && echo.status == 0 && echo.ms < 1000
+        close_ping(mut p)
+        assert p.handle == 0
+    }
+}
+
 test "SSH captures host status, file data and upload acknowledgements" {
     let p = Peer { user: "demo", ip: "192.168.1.25", home: r"C:\Users\demo" }
     for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop", "desktop-v3"] {

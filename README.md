@@ -1,8 +1,8 @@
-# Blood Desk 0.3.3 (pratinjau)
+# Blood Desk 0.3.4 (pratinjau)
 
-Versi 0.3.2 menyimpan izin berbagi layar sehingga Ubuntu cukup ditanya sekali, dan menyalin teks dua arah antara Windows dan Ubuntu. Perbarui host dan klien. Versi 0.3.3 hanya mengubah klien Windows: IP dan akun terakhir yang berhasil terhubung terisi otomatis. Host 0.3.2 tetap dipakai.
+Versi 0.3.2 menyimpan izin berbagi layar sehingga Ubuntu cukup ditanya sekali, dan menyalin teks dua arah antara Windows dan Ubuntu. Perbarui host dan klien. Versi 0.3.3 hanya mengubah klien Windows: IP dan akun terakhir yang berhasil terhubung terisi otomatis. Versi 0.3.4 menampilkan ping di judul penampil. Host 0.3.2 tetap dipakai.
 
-Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.2_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.3 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.3 memerlukan host 0.3.2 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1 dan 0.3.0, tanpa salin teks.
+Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.2_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.4 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.4 memerlukan host 0.3.2 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1 dan 0.3.0, tanpa salin teks.
 
 Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, portal desktop GNOME meminta izin berbagi satu monitor, mouse, keyboard, dan papan klip. Input dikirim lewat libei. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
@@ -98,7 +98,7 @@ Teks yang disalin di Windows bisa ditempel di Ubuntu, begitu juga sebaliknya, me
 
 Tab **Aktivitas** menyimpan lima hasil operasi terbaru selama jendela terbuka. Gunakan Tab untuk berpindah kontrol dan Enter di kolom koneksi untuk membuka desktop. Animasi tombol, penanda tab, dan status mengikuti pengaturan efek animasi Windows.
 
-Penampil memakai kursor Windows. Ubuntu diminta menyembunyikan kursor dari video sehingga bentuk kursor dan gerakan mouse lokal di laptop tidak tercermin pada penampil. Setelah gambar pertama, host hanya mengirim persegi panjang yang mencakup piksel yang berubah. Host menunggu konfirmasi penerimaan setelah dua pembaruan dan tetap melayani input. Saat isi layar diam tidak ada gambar baru. FPS di judul dihitung saat gambar diperbarui. Gerakan seluruh layar seperti scroll cepat tetap dapat memerlukan gambar penuh.
+Penampil memakai kursor Windows. Ubuntu diminta menyembunyikan kursor dari video sehingga bentuk kursor dan gerakan mouse lokal di laptop tidak tercermin pada penampil. Setelah gambar pertama, host hanya mengirim persegi panjang yang mencakup piksel yang berubah. Host menunggu konfirmasi penerimaan setelah dua pembaruan dan tetap melayani input. Saat isi layar diam tidak ada gambar baru. Judul diperbarui tiap detik: FPS menghitung gambar baru dan berubah menjadi `layar diam` bila tidak ada. `ping` adalah waktu pulang pergi jaringan (ICMP) dari Windows ke Ubuntu, belum termasuk pengambilan, kompresi dan penggambaran layar. `ping -` berarti tidak ada balasan, misalnya karena firewall memblokir ICMP. Gerakan seluruh layar seperti scroll cepat tetap dapat memerlukan gambar penuh.
 
 ## Diagnostik dan pencabutan
 

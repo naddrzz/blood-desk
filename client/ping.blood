@@ -1,0 +1,65 @@
+namespace desk
+
+@derive(Copy) @repr(C) struct Echo { from: u32 = 0, status: u32 = 0, ms: u32 = 0 }
+
+const NO_REPLY: u32 = 0xffffffff
+
+// Network round trip only, measured by Windows itself. `reply` is written while a ping is in flight.
+@derive(Copy) struct Ping {
+    handle: u64 = 0, event: u64 = 0, reply: u64 = 0, target: u32 = 0,
+    ms: u32 = NO_REPLY, waiting: bool = false, missed: u32 = 0
+}
+
+// IPv4 in network byte order. `route` has already validated the text.
+fn address(ip: str) -> u32 {
+    let n = 0u32
+    let shift = 0u32
+    for part in ip.split(".") {
+        n |= ((std.num.parse_u64(part) ?? 0) & 255).to_u32() << shift
+        shift += 8
+        if shift == 32 { break }
+    }
+    n
+}
+
+fn ping_label(ms: u32) -> str {
+    if ms == NO_REPLY { return "ping -" }
+    if ms == 0 { return "ping <1 ms" }
+    "ping $ms ms"
+}
+
+fn open_ping(ip: str) -> Ping needs { Win } {
+    // GMEM_FIXED | GMEM_ZEROINIT = 0x40, so the handle is the address.
+    let p = Ping { handle: Win.echo_open(), event: Win.event(0,0,0,0), reply: Win.alloc(0x40,256), target: address(ip) }
+    if p.handle == std.u64.MAX { p.handle = 0 }
+    p
+}
+
+fn close_ping(mut p: Ping) needs { Win } {
+    // Closing the handle first cancels a ping that could still write to `reply`.
+    if p.handle != 0 { let _ = Win.echo_close(p.handle) }
+    if p.event != 0 { let _ = Win.close_handle(p.event) }
+    if p.reply != 0 { let _ = Win.free_memory(p.reply) }
+    p = Ping {}
+}
+
+// Called once a second. Collects the previous answer and sends the next ping without waiting.
+fn next_ping(mut p: Ping) needs { Win } {
+    if p.handle == 0 || p.event == 0 || p.reply == 0 { return }
+    if p.waiting {
+        if Win.signaled(p.event,0) == 0 {
+            let echo = Echo {}
+            let count = Win.echo_parse(p.reply,256)
+            let _ = Win.echo_read(mut echo,p.reply,12)
+            p.ms = if count != 0 && echo.status == 0 { echo.ms } else { NO_REPLY }
+        } else {
+            p.ms = NO_REPLY
+            p.missed += 1
+            // A ping that could not even be sent never signals. Every real one ends within 900 ms.
+            if p.missed < 3 { return }
+        }
+    }
+    p.missed = 0
+    p.waiting = true
+    let _ = Win.echo_send(p.handle,p.event,0,0,p.target,0,0,0,p.reply,256,900)
+}
