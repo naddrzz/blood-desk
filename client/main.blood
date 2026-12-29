@@ -229,7 +229,7 @@ fn action(p: Peer, ui: Panel, id: u64, drop: u64, mut files: Vec<str>) -> str ne
     match state.trim() {
         "READY" => {
             if id == 1 { return "$net terhubung. Sesi fisik Ubuntu aktif." }
-            if (launch(p) ?? false) { return "Setujui akses monitor dan input di Ubuntu dalam 90 detik." }
+            if (launch(p) ?? false) { return "Desktop dibuka. Jika Ubuntu meminta izin, setujui dalam 90 detik." }
             "Jendela desktop gagal dibuka."
         }
         "GDM" => "$net terhubung. Layar login fisik belum tersedia. Login di Ubuntu dahulu."

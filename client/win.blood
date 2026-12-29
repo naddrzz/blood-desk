@@ -102,6 +102,20 @@ extern service Win {
     fn graphics(dc: u64, mut g: u64) -> i32 = "GdipCreateFromHDC"
     fn draw(g: u64, image: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "GdipDrawImageRectI"
     fn end(g: u64) -> i32 = "GdipDeleteGraphics"
+    fn clip_change() -> u32 = "GetClipboardSequenceNumber"
+    fn clip_has(format: u32) -> i32 = "IsClipboardFormatAvailable"
+    fn clip_open(w: u64) -> i32 = "OpenClipboard"
+    fn clip_close() -> i32 = "CloseClipboard"
+    fn clip_clear() -> i32 = "EmptyClipboard"
+    fn clip_get(format: u32) -> u64 = "GetClipboardData"
+    fn clip_set(format: u32, memory: u64) -> u64 = "SetClipboardData"
+    fn alloc(flags: u32, size: u64) -> u64 = "GlobalAlloc"
+    fn free_memory(memory: u64) -> u64 = "GlobalFree"
+    fn memory_size(memory: u64) -> u64 = "GlobalSize"
+    fn lock(memory: u64) -> u64 = "GlobalLock"
+    fn unlock(memory: u64) -> i32 = "GlobalUnlock"
+    fn take(@ptr mut target: [u16], source: u64, size: u64) -> u64 = "memcpy"
+    fn give(target: u64, @ptr source: [u16], size: u64) -> u64 = "memcpy"
 }
 
 @c_fn("desk_proc")

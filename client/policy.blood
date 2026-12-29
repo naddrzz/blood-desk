@@ -19,6 +19,7 @@ fn frame_size(v: [u8]) -> u64 {
 }
 
 // Length, desktop width/height, patch x/y/width/height, then one JPEG.
+// A zero desktop size marks clipboard text instead.
 fn patch_size(v: [u8]) -> u64 {
     if v.len() < 28 { return 0 }
     let len = word(v,0).to_u64()
@@ -28,10 +29,19 @@ fn patch_size(v: [u8]) -> u64 {
     let y = word(v,16).to_u64()
     let width = word(v,20).to_u64()
     let height = word(v,24).to_u64()
+    if clip_record(v) {
+        if len == 0 || len > CLIP_MAX { return std.u64.MAX }
+        return if v.len() < len+28 { 0 } else { len+28 }
+    }
     if w == 0 || h == 0 || w > 8192 || h > 8192 || w*h > 16777216 { return std.u64.MAX }
     if len == 0 || len > 16777216 || width == 0 || height == 0 || x+width > w || y+height > h { return std.u64.MAX }
     if v.len() < len+28 { return 0 }
     len+28
+}
+
+fn clip_record(v: [u8]) -> bool {
+    for i in 1..7u64 { if word(v,i*4) != 0 { return false } }
+    true
 }
 
 fn safe(name: str) -> bool {

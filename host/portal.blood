@@ -4,88 +4,193 @@ extern service Portal {
     fn uid() -> u32 = "getuid"
     fn set_env(name: std.ffi.CStr, value: std.ffi.CStr, replace: i32) -> i32 = "setenv"
     fn alarm(seconds: u32) -> u32 = "alarm"
-    fn create() -> u64 = "xdp_portal_new"
-    fn request(p: u64, devices: i32, sources: i32, flags: i32, cursor: i32, cancel: u64, cb: std.ffi.CFn<u64>, data: u64) = "xdp_portal_create_remote_desktop_session"
-    fn finish(p: u64, result: u64, err: u64) -> u64 = "xdp_portal_create_remote_desktop_session_finish"
-    fn start(s: u64, parent: u64, cancel: u64, cb: std.ffi.CFn<u64>, data: u64) = "xdp_session_start"
-    fn started(s: u64, result: u64, err: u64) -> i32 = "xdp_session_start_finish"
-    fn state(s: u64) -> i32 = "xdp_session_get_session_state"
-    fn devices(s: u64) -> u32 = "xdp_session_get_devices"
-    fn streams(s: u64) -> u64 = "xdp_session_get_streams"
-    fn pipewire(s: u64) -> i32 = "xdp_session_open_pipewire_remote"
-    fn close(s: u64) = "xdp_session_close"
-    fn input(s: u64, err: u64) -> i32 = "xdp_session_connect_to_eis"
+    fn signal(number: i32, action: u64) -> u64 = "signal"
+    fn connect(kind: i32, cancel: u64, err: u64) -> u64 = "g_bus_get_sync"
+    fn subscribe(bus: u64, sender: std.ffi.CStr, iface: u64, member: u64, path: u64, arg: u64, flags: i32, cb: std.ffi.CFn<u64>, queue: u64, free: u64) -> u32 = "g_dbus_connection_signal_subscribe"
+    fn call(bus: u64, name: std.ffi.CStr, path: std.ffi.CStr, iface: std.ffi.CStr, method: std.ffi.CStr, args: u64, reply: u64, flags: i32, ms: i32, send: u64, mut fds: u64, cancel: u64, err: u64) -> u64 = "g_dbus_connection_call_with_unix_fd_list_sync"
+    fn descriptor(fds: u64, index: i32, err: u64) -> i32 = "g_unix_fd_list_get"
     fn pump(ctx: u64, wait: i32) -> i32 = "g_main_context_iteration"
-    fn retain(obj: u64) -> u64 = "g_object_ref"
+    fn queue() -> u64 = "g_async_queue_new"
+    fn push(queue: u64, v: u64) = "g_async_queue_push"
+    fn pop(queue: u64) -> u64 = "g_async_queue_try_pop"
     fn release(obj: u64) = "g_object_unref"
-    fn set(obj: u64, key: std.ffi.CStr, data: u64) = "g_object_set_data"
-    fn get(obj: u64, key: std.ffi.CStr) -> u64 = "g_object_get_data"
+    fn parse(kind: u64, s: std.ffi.CStr, limit: u64, end: u64, err: u64) -> u64 = "g_variant_parse"
+    fn shape(v: u64) -> u64 = "g_variant_get_type_string"
+    fn same(a: u64, b: std.ffi.CStr) -> i32 = "g_strcmp0"
     fn count(v: u64) -> u64 = "g_variant_n_children"
     fn child(v: u64, index: u64) -> u64 = "g_variant_get_child_value"
     fn number(v: u64) -> u32 = "g_variant_get_uint32"
+    fn truth(v: u64) -> i32 = "g_variant_get_boolean"
     fn lookup(v: u64, key: std.ffi.CStr, expected: u64) -> u64 = "g_variant_lookup_value"
-    fn text(v: u64, len: u64) -> u64 = "g_variant_get_string"
+    fn text(v: u64, mut len: u64) -> u64 = "g_variant_get_string"
+    fn hold(v: u64) -> u64 = "g_variant_ref"
     fn free(v: u64) = "g_variant_unref"
     @c_symbol("desk_ready") fn callback() -> std.ffi.CFn<u64>
 }
 
+const DESKTOP: str = "/org/freedesktop/portal/desktop"
+
+// Portal signals wait here until the main loop is ready for them.
 @c_fn("desk_ready")
-fn ready(obj: u64, result: u64, _data: u64) {
-    provide { Portal } { Portal.set(obj, c"desk-result", Portal.retain(result)) }
+fn ready(_bus: u64, _sender: u64, _path: u64, _iface: u64, _member: u64, params: u64, queue: u64) {
+    provide { Portal } { Portal.push(queue,Portal.hold(params)) }
 }
 
-fn wait_for(obj: u64) -> u64 needs { Portal } {
-    loop {
-        let res = Portal.get(obj, c"desk-result")
-        if res != 0 {
-            Portal.set(obj, c"desk-result", 0)
-            return res
-        }
-        let _ = Portal.pump(0, 1)
+struct Screen { bus: u64 = 0, queue: u64 = 0, session: str = "", delta: bool = false }
+
+// `args` uses GVariant text format. Returns 0 when the call fails.
+fn invoke(bus: u64, path: str, iface: std.ffi.CStr, method: std.ffi.CStr, args: str, mut fds: u64) -> u64 needs { Portal } {
+    provide { std.mem.Arena } {
+        let v = Portal.parse(0,std.ffi.CStr.from_str(args) ?? c"",0,0,0)
+        if v == 0 { return 0 }
+        defer Portal.free(v)
+        Portal.call(bus,c"org.freedesktop.portal.Desktop",std.ffi.CStr.from_str(path) ?? c"/",iface,method,v,0,0,5000,0,mut fds,0,0)
     }
 }
 
-@derive(Copy) struct Screen { session: u64 = 0, delta: bool = false, remote: Remote = Remote {} }
+fn tell(bus: u64, path: str, iface: std.ffi.CStr, method: std.ffi.CStr, args: str) -> bool needs { Portal } {
+    let fds = 0u64
+    let reply = invoke(bus,path,iface,method,args,mut fds)
+    if fds != 0 { Portal.release(fds) }
+    if reply == 0 { return false }
+    Portal.free(reply)
+    true
+}
 
-fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media, Ei } fails { std.Malformed } {
+fn open_fd(bus: u64, iface: std.ffi.CStr, method: std.ffi.CStr, args: str) -> i32 needs { Portal } {
+    let fds = 0u64
+    let reply = invoke(bus,DESKTOP,iface,method,args,mut fds)
+    if reply != 0 { Portal.free(reply) }
+    if fds == 0 { return -1 }
+    defer Portal.release(fds)
+    Portal.descriptor(fds,0,0)
+}
+
+fn string(v: u64) -> str needs { Portal, Media } {
+    let n = 0u64
+    let p = Portal.text(v,mut n)
+    if p == 0 || n == 0 { return "" }
+    let data = Vec.filled<u8>(n,0)
+    let _ = Media.copy(mut data.items.slice_mut(0,n),p,n)
+    std.text.from_utf8_slice(data[0..n]) ?? ""
+}
+
+fn string_at(dict: u64, key: std.ffi.CStr) -> str needs { Portal, Media } {
+    let v = Portal.lookup(dict,key,0)
+    if v == 0 { return "" }
+    defer Portal.free(v)
+    string(v)
+}
+
+fn truth_at(dict: u64, key: std.ffi.CStr) -> bool needs { Portal } {
+    let v = Portal.lookup(dict,key,0)
+    if v == 0 { return false }
+    defer Portal.free(v)
+    Portal.truth(v) != 0
+}
+
+// Portal requests answer later through Response(code, results). Returns 0 when refused.
+fn request(bus: u64, queue: u64, iface: std.ffi.CStr, method: std.ffi.CStr, args: str) -> u64 needs { Portal } {
+    if !tell(bus,DESKTOP,iface,method,args) { return 0 }
+    loop {
+        let v = Portal.pop(queue)
+        if v == 0 { let _ = Portal.pump(0,1); continue }
+        defer Portal.free(v)
+        if Portal.same(Portal.shape(v),c"(ua{sv})") != 0 { continue }
+        let code = Portal.child(v,0)
+        defer Portal.free(code)
+        return if Portal.number(code) == 0 { Portal.child(v,1) } else { 0 }
+    }
+}
+
+struct Grant { code: u8 = 3, session: str = "", results: u64 = 0, node: u32 = 0 }
+
+// libportal cannot do this: it also sends persist_mode to SelectSources, which the portal
+// rejects for remote desktop sessions.
+fn ask(bus: u64, queue: u64, token: str, delta: bool) -> Grant needs { Portal, Media } {
+    let remote = c"org.freedesktop.portal.RemoteDesktop"
+    let name = if token.is_empty() { "desk" } else { "restored" }
+    let created = request(bus,queue,remote,c"CreateSession","({'session_handle_token': <'$name'>},)")
+    if created == 0 { return Grant {} }
+    let session = string_at(created,c"session_handle")
+    Portal.free(created)
+    let restore = if token.is_empty() { "" } else { ", 'restore_token': <'$token'>" }
+    // Keyboard | pointer = 3. Persist until revoked = 2.
+    let devices = request(bus,queue,remote,c"SelectDevices","(objectpath '$session', {'types': <uint32 3>, 'persist_mode': <uint32 2>$restore})")
+    if devices == 0 { return Grant { session: session } }
+    Portal.free(devices)
+    // Monitor = 1. Cursor hidden = 1 because Windows draws it locally, embedded = 2.
+    let cursor: u32 = if delta { 1 } else { 2 }
+    let sources = request(bus,queue,c"org.freedesktop.portal.ScreenCast",c"SelectSources","(objectpath '$session', {'types': <uint32 1>, 'multiple': <false>, 'cursor_mode': <uint32 $cursor>})")
+    if sources == 0 { return Grant { session: session } }
+    Portal.free(sources)
+    let _ = tell(bus,DESKTOP,c"org.freedesktop.portal.Clipboard",c"RequestClipboard","(objectpath '$session', @a{sv} {})")
+    let results = request(bus,queue,remote,c"Start","(objectpath '$session', '', @a{sv} {})")
+    if results == 0 { return Grant { session: session } }
+    let grant = Grant { code: 4, session: session, results: results }
+    let allowed = Portal.lookup(results,c"devices",0)
+    if allowed == 0 { return grant }
+    defer Portal.free(allowed)
+    let streams = Portal.lookup(results,c"streams",0)
+    if streams == 0 { return grant }
+    defer Portal.free(streams)
+    if (Portal.number(allowed) & 3) != 3 || Portal.count(streams) != 1 { return grant }
+    let stream = Portal.child(streams,0)
+    defer Portal.free(stream)
+    let id = Portal.child(stream,0)
+    defer Portal.free(id)
+    grant.node = Portal.number(id)
+    grant.code = 0
+    grant
+}
+
+// Protocol 1 sends whole frames, 2 sends changes, 3 adds the clipboard.
+fn share(uid: u32, home: str, protocol: u32) -> u8 needs { Portal, Media, Ei, std.sys.Fs, std.sys.Stdio } fails { std.Malformed, std.sys.IoError } {
+    let delta = protocol > 1
     provide { std.mem.Arena } {
         let bus = std.ffi.CStr.from_str("unix:path=/run/user/$uid/bus")?
         if Portal.set_env(c"DBUS_SESSION_BUS_ADDRESS", bus, 1) != 0 { return 2 }
     }
+    // SIGPIPE = 13, SIG_IGN = 1: an app may abandon a paste halfway.
+    let _ = Portal.signal(13,1)
     let _ = Portal.alarm(90)
-    let p = Portal.create()
-    if p == 0 { return 2 }
-    defer Portal.release(p)
-    // XDP_CURSOR_MODE_HIDDEN = 1: the Windows pointer is already drawn locally. EMBEDDED = 2.
-    Portal.request(p, 3, 1, 0, if delta { 1 } else { 2 }, 0, Portal.callback(), 0)
-    let created = wait_for(p)
-    let s = Portal.finish(p, created, 0)
-    Portal.release(created)
-    if s == 0 { return 3 }
-    defer Portal.release(s)
-    defer Portal.close(s)
-    Portal.start(s, 0, 0, Portal.callback(), 0)
-    let result = wait_for(s)
-    let ok = Portal.started(s, result, 0)
-    Portal.release(result)
+    // G_BUS_TYPE_SESSION = 2.
+    let bus = Portal.connect(2,0,0)
+    if bus == 0 { return 2 }
+    let queue = Portal.queue()
+    let _ = Portal.subscribe(bus,c"org.freedesktop.portal.Desktop",0,0,0,0,0,Portal.callback(),queue,0)
+    let token = load_token(home)
+    let grant = ask(bus,queue,token,delta)
+    if grant.code == 4 && !token.is_empty() {
+        // The remembered monitor is gone. GNOME starts an empty session instead of asking again.
+        let _ = tell(bus,grant.session,c"org.freedesktop.portal.Session",c"Close","()")
+        let _ = Portal.alarm(90)
+        grant = ask(bus,queue,"",delta)
+    }
     let _ = Portal.alarm(0)
-    if ok == 0 || (Portal.devices(s) & 3) != 3 { return 3 }
-    let list = Portal.streams(s)
-    if list == 0 || Portal.count(list) != 1 { return 4 }
-    let stream = Portal.child(list, 0)
-    defer Portal.free(stream)
-    let id = Portal.child(stream, 0)
-    defer Portal.free(id)
-    let node = Portal.number(id)
-    let fd = Portal.pipewire(s)
+    let saved = try save_token(home,if grant.code == 0 { string_at(grant.results,c"restore_token") } else { "" })
+    // The session still works. Ubuntu asks again next time.
+    if saved.is_err() { std.sys.Stdio.write_err_bytes(std.bytes.of_str("Izin layar tidak tersimpan.\n").view_of())? }
+    if grant.code != 0 { return grant.code }
+    defer Portal.free(grant.results)
+    let session = grant.session.clone()
+    let fd = open_fd(bus,c"org.freedesktop.portal.ScreenCast",c"OpenPipeWireRemote","(objectpath '$session', @a{sv} {})")
     if fd < 0 { return 4 }
+    let streams = Portal.lookup(grant.results,c"streams",0)
+    defer Portal.free(streams)
+    let stream = Portal.child(streams,0)
+    defer Portal.free(stream)
     let props = Portal.child(stream,1)
     defer Portal.free(props)
     let mapping = Portal.lookup(props,c"mapping_id",0)
     defer { if mapping != 0 { Portal.free(mapping) } }
-    // Not xdp_session_pointer_position: the portal rejects positions past the logical size,
+    let length = 0u64
+    // Not NotifyPointerMotionAbsolute: the portal rejects positions past the logical size,
     // yet Mutter still divides them by the monitor scale.
-    let remote = attach(Portal.input(s,0),if mapping == 0 { 0 } else { Portal.text(mapping,0) })
+    let eis = open_fd(bus,c"org.freedesktop.portal.RemoteDesktop",c"ConnectToEIS","(objectpath '$session', @a{sv} {})")
+    let remote = attach(eis,if mapping == 0 { 0 } else { Portal.text(mapping,mut length) })
     if remote.ctx == 0 { return 6 }
-    broadcast(Screen { session: s, delta: delta, remote: remote }, "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
+    let flow = Flow { delta: delta, remote: remote, clip: Clip { wire: protocol > 2, granted: truth_at(grant.results,c"clipboard_enabled") } }
+    let node = grant.node
+    broadcast(Screen { bus: bus, queue: queue, session: session, delta: delta }, mut flow, "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
 }

@@ -1,12 +1,12 @@
-# Blood Desk 0.3.1 (pratinjau)
+# Blood Desk 0.3.2 (pratinjau)
 
-Versi 0.3.1 memperbaiki posisi kursor saat skala layar Ubuntu bukan 100%. Input dikirim lewat libei. Hanya host Ubuntu yang berubah, klien Windows 0.3.0 tetap dipakai.
+Versi 0.3.2 menyimpan izin berbagi layar sehingga Ubuntu cukup ditanya sekali, dan menyalin teks dua arah antara Windows dan Ubuntu. Perbarui host dan klien.
 
-Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.1_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.0 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.0 memerlukan host 0.3.0 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1.
+Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.2_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.2 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.2 memerlukan host 0.3.2 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1 dan 0.3.0, tanpa salin teks.
 
-Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
+Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, portal desktop GNOME meminta izin berbagi satu monitor, mouse, keyboard, dan papan klip. Input dikirim lewat libei. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
-**Batas utama:** koneksi desktop memerlukan pemilik sesi GNOME Wayland yang sudah login, membuka kunci, dan menyetujui permintaan di Ubuntu. GDM, layar terkunci, BIOS, dan pembuka enkripsi disk belum bisa dikendalikan. Layanan yang aktif sejak boot menyediakan pemeriksaan status, akses folder transfer dan permintaan daya sesuai izin. Jangan andalkan versi ini sebagai satu-satunya akses ke mesin tanpa operator.
+**Batas utama:** koneksi desktop memerlukan pemilik sesi GNOME Wayland yang sudah login dan membuka kunci. Permintaan pertama harus disetujui di Ubuntu. GDM, layar terkunci, BIOS, dan pembuka enkripsi disk belum bisa dikendalikan. Layanan yang aktif sejak boot menyediakan pemeriksaan status, akses folder transfer dan permintaan daya sesuai izin. Jangan andalkan versi ini sebagai satu-satunya akses ke mesin tanpa operator.
 
 ## 1. Siapkan Windows
 
@@ -38,7 +38,7 @@ Salin **hanya `blood_desk.pub`** ke folder home Ubuntu lewat media tepercaya. Ca
 Letakkan paket `.deb` di folder aktif terminal. Ketergantungan `openssh-server` dapat mengaktifkan SSH umum di port 22 pada instalasi baru. Periksa kebijakan firewall sebelum memasang. Blood Desk hanya memerlukan port TCP 48222. Bila SSH umum belum terpasang dan tidak diperlukan, cegah aktivasi otomatis dengan `sudo systemctl mask ssh.socket ssh.service` sebelum memasang. Jangan lakukan ini bila layanan tersebut sedang digunakan.
 
 ```bash
-sudo apt install ./blood-desk-host_0.3.1_amd64.deb
+sudo apt install ./blood-desk-host_0.3.2_amd64.deb
 ssh-keygen -lf "$HOME/blood_desk.pub"
 ```
 
@@ -90,9 +90,11 @@ Jangan teruskan port dari router. Jika alamat berubah, perbarui daftar di `sshd_
 Salin satu baris hasil `awk` dari konsol Ubuntu lewat jalur tepercaya. Di Windows simpan baris lengkap, dimulai `blood-desk ssh-ed25519 `, sebagai teks ASCII di `%USERPROFILE%\.ssh\blood_desk_hosts` tanpa ekstensi `.txt`. Satu identitas host berlaku untuk kedua IP Ubuntu. Jika kunci berubah, periksa langsung di Ubuntu sebelum mengganti berkas.
 
 1. Buka `BloodDesk.exe`. Isi **IP Ubuntu** (LAN privat atau Tailscale `100.64.0.0/10`) dan nama akun Ubuntu. Tekan **Periksa**. LAN dapat digunakan saat Tailscale mati.
-2. Tekan **Buka desktop**. Di Ubuntu, pilih monitor fisik dan izinkan kontrol dalam 90 detik. Ukuran gambar mengikuti jendela dengan rasio asli. `Alt+F4` menutup penampil. Pintasan yang diambil Windows tidak diteruskan.
+2. Tekan **Buka desktop**. Pertama kali, di Ubuntu pilih monitor fisik, nyalakan **Izinkan Interaksi Jarak Jauh**, biarkan **Ingat pilihan ini** dan akses papan klip aktif, lalu tekan **Bagikan** dalam 90 detik. Koneksi berikutnya langsung terbuka. Ubuntu bertanya lagi bila monitor yang diingat tidak ada. Ukuran gambar mengikuti jendela dengan rasio asli. `Alt+F4` menutup penampil. Pintasan yang diambil Windows tidak diteruskan.
 3. Di tab **Berkas**, jatuhkan berkas Explorer ke jendela utama untuk mengirim. Untuk mengunduh, letakkan berkas di `~/BloodDesk` di Ubuntu, tekan **Muat ulang**, lalu tarik item ke area **Simpan di Windows** atau tekan **Unduh pilihan**. Tujuannya `%USERPROFILE%\BloodDesk`. Berkas biasa hingga 64 MiB; nama yang sudah ada ditolak. Selama transfer, kontrol untuk permintaan lain dinonaktifkan. Penampil berjalan terpisah. Tidak ada drop langsung ke aplikasi Wayland.
 4. **Mulai ulang** dan **Matikan** meminta konfirmasi, lalu memanggil `systemctl` dengan izin akun tersebut. Kebijakan Ubuntu dapat menolak permintaan dari SSH. Dalam sesi aktif, gunakan menu daya GNOME atau konfirmasi admin Ubuntu sesuai kebutuhan. Blood Desk tidak memberikan hak root otomatis.
+
+Teks yang disalin di Windows bisa ditempel di Ubuntu, begitu juga sebaliknya, memakai `Ctrl+C` dan `Ctrl+V` biasa (di Terminal Ubuntu `Ctrl+Shift+C` dan `Ctrl+Shift+V`). Teks Windows dikirim hanya saat penampil berada di depan, termasuk teks yang disalin sebelum penampil dibuka. Batasnya 1 MiB. Gambar dan berkas tidak ikut disalin, gunakan tab **Berkas**.
 
 Tab **Aktivitas** menyimpan lima hasil operasi terbaru selama jendela terbuka. Gunakan Tab untuk berpindah kontrol dan Enter di kolom koneksi untuk membuka desktop. Animasi tombol, penanda tab, dan status mengikuti pengaturan efek animasi Windows.
 
@@ -106,7 +108,13 @@ Penampil memakai kursor Windows. Ubuntu diminta menyembunyikan kursor dari video
 ssh -4 -T -F none -p 48222 -i "$HOME\.ssh\blood_desk" -oBatchMode=yes -oIdentitiesOnly=yes -oStrictHostKeyChecking=yes -oHostKeyAlias=blood-desk '-oUserKnownHostsFile=~/.ssh/blood_desk_hosts' akun@IP status
 ```
 
-Cabut izin berbagi lewat indikator GNOME dan tutup sesi aktif. Untuk menghentikan layanan dan mencabut akses berikutnya:
+Izin yang tersimpan memungkinkan siapa pun yang memegang kunci SSH dari IP yang diizinkan membuka layar tanpa persetujuan baru. Indikator GNOME tetap tampil dan bisa menghentikan sesi. Untuk mencabut izin atau memilih ulang monitor dan papan klip, jalankan di Ubuntu:
+
+```bash
+rm ~/.config/blood-desk/restore-token
+```
+
+Untuk menghentikan layanan dan mencabut akses berikutnya:
 
 ```bash
 sudo systemctl disable --now blood-desk.service
@@ -133,7 +141,7 @@ mt.exe -nologo -manifest deploy\controls.manifest '-inputresource:dist\BloodDesk
 Ubuntu 26.04 x64, dari root repositori:
 
 ```bash
-sudo apt install clang lld make libportal-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire libturbojpeg0-dev libei-dev libeis-dev
+sudo apt install clang lld make libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire libturbojpeg0-dev libei-dev libeis-dev
 make deb
 ./dist/blood-desk-host --test-frame > sample.bin
 ./dist/blood-desk-host --test-delta > delta.bin

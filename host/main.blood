@@ -15,15 +15,15 @@ fn status(uid: u32) -> str needs { std.sys.Process } fails { std.sys.IoError, st
 }
 
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
-    if false { ready(0,0,0) }
+    if false { ready(0,0,0,0,0,0,0) }
     provide { std.sys.Host, Portal, Media, Ei } {
         let uid = Portal.uid()
         let cmd = std.sys.Env.var("SSH_ORIGINAL_COMMAND") ?? "status"
         if std.sys.Env.arg(0) == .Some("--test-delta") {
-            return broadcast(Screen { delta: true },"videotestsrc pattern=ball num-buffers=5 is-live=true ! video/x-raw,width=1920,height=1080,framerate=10/1",5)?
+            return broadcast(Screen { delta: true },mut Flow { delta: true },"videotestsrc pattern=ball num-buffers=5 is-live=true ! video/x-raw,width=1920,height=1080,framerate=10/1",5)?
         }
         if std.sys.Env.arg(0) == .Some("--test-frame") {
-            return broadcast(Screen {},"videotestsrc num-buffers=1 ! video/x-raw,width=1280,height=720",1)?
+            return broadcast(Screen {},mut Flow { delta: false },"videotestsrc num-buffers=1 ! video/x-raw,width=1280,height=720",1)?
         }
         if uid != 0 && (cmd == "list" || cmd.starts_with("put ") || cmd.starts_with("get ")) {
             return transfer(std.sys.Env.var("HOME") ?? "", cmd)?
@@ -40,7 +40,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
             if done.is_some() { return 0 }
             return 6
         }
-        if (cmd == "desktop" || cmd == "desktop-v2") && state == "READY" { return share(uid,cmd == "desktop-v2")? }
+        if (cmd == "desktop" || cmd == "desktop-v2" || cmd == "desktop-v3") && state == "READY" {
+            return share(uid,std.sys.Env.var("HOME") ?? "",if cmd == "desktop-v3" { 3 } else if cmd == "desktop-v2" { 2 } else { 1 })?
+        }
         1
     }
 }

@@ -28,12 +28,36 @@ test "only complete patches inside a valid desktop can update the backing image"
     assert patch_size(patch.view_of()) == std.u64.MAX
 }
 
+test "clipboard records are bounded and never mistaken for video" {
+    let record = std.bytes.Bytes.new()
+    for n in [3u32,0,0,0,0,0,0] { record.push_u32_le(n) }
+    assert patch_size(record.view_of()) == 0
+    record.push_bytes([97,98,99])
+    assert clip_record(record.view_of()) && patch_size(record.view_of()) == 31
+    record.put_u32_le(0,1048577)
+    assert patch_size(record.view_of()) == std.u64.MAX
+    record.put_u32_le(0,0)
+    assert patch_size(record.view_of()) == std.u64.MAX
+    record.put_u32_le(0,3)
+    record.put_u32_le(4,1920)
+    assert !clip_record(record.view_of()) && patch_size(record.view_of()) == std.u64.MAX
+}
+
+test "copied text keeps every character and uses each system's line ending" {
+    let s = "satu – ñ 你好 🙂\ndua\n"
+    let units = to_windows(std.bytes.of_str(s).view_of())
+    assert units[units.len()-1] == 0 && units.contains(13)
+    assert to_ubuntu(units[0..units.len()]) == s
+    let mixed = to_windows(std.bytes.of_str("a\r\nb").view_of())
+    assert mixed.len() == 5
+}
+
 test "SSH captures host status, file data and upload acknowledgements" {
     let p = Peer { user: "demo", ip: "192.168.1.25", home: r"C:\Users\demo" }
-    for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop", "desktop-v2"] {
+    for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop", "desktop-v3"] {
         assert ssh(p,op).stdout == .Capture
     }
-    assert ssh(p,"desktop-v2").timeout_ns == 0
+    assert ssh(p,"desktop-v3").timeout_ns == 0
 }
 
 test "keep the latest five activities without connection details" {

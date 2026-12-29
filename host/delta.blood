@@ -1,6 +1,6 @@
 namespace host
 
-@derive(Copy) struct Flow { delta: bool, pending: u32 = 0, pos: u64 = 0, remote: Remote = Remote {} }
+struct Flow { delta: bool, pending: u32 = 0, pos: u64 = 0, remote: Remote = Remote {}, clip: Clip = Clip {} }
 @derive(Copy) struct Area { x: u64 = 0, y: u64 = 0, w: u64 = 0, h: u64 = 0 }
 struct Pixels { now: Vec<u8> = [], previous: Vec<u8> = [], width: u64 = 0 }
 

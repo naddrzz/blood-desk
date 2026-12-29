@@ -47,11 +47,17 @@ fn present(w: u64,surface: Surface,rect: Rect,clear: bool) -> bool needs { Win }
     Win.stretch(dc,rect.x,rect.y,rect.w,rect.h,surface.dc,0,0,surface.w,surface.h,0xcc0020) != 0
 }
 
-fn render_stream(w: u64,mut surface: Surface,mut data: std.bytes.Bytes) -> u32 needs { Win } {
+fn render_stream(w: u64,mut surface: Surface,mut data: std.bytes.Bytes,mut copied: std.bytes.Bytes) -> u32 needs { Win } {
     let count = 0u32
     while !data.is_empty() {
         let n = patch_size(data.view_of())
         if n == 0 { break }
+        if n != std.u64.MAX && clip_record(data.view_of()) {
+            copied.clear()
+            copied.push_bytes(data.view_of()[28..n])
+            data.consume(n)
+            continue
+        }
         if n == std.u64.MAX || !apply_patch(w,mut surface,data.view_of()[0..n]) { return std.u32.MAX }
         data.consume(n)
         count += 1

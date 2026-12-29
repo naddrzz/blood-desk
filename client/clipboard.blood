@@ -1,0 +1,54 @@
+namespace desk
+
+const CLIP_MAX: u64 = 1048576
+
+fn to_ubuntu(units: [u16]) -> str {
+    let end = 0u64
+    while end < units.len() && units[end] != 0 { end += 1 }
+    std.text.replace(std.utf16.utf16_to_utf8_lossy(units[0..end]),"\r\n","\n")
+}
+
+fn to_windows(data: [u8]) -> Vec<u16> {
+    let plain = std.text.replace(std.text.from_utf8_lossy(data),"\r\n","\n")
+    let units = std.utf16.utf8_to_utf16(std.text.replace(plain,"\n","\r\n"))
+    units.push(0)
+    units
+}
+
+// None means another app holds the clipboard, so try again later. CF_UNICODETEXT = 13.
+fn read_clipboard(w: u64) -> Option<str> needs { Win } {
+    if Win.clip_has(13) == 0 { return .Some("") }
+    if Win.clip_open(w) == 0 { return .None }
+    defer { let _ = Win.clip_close() }
+    let h = Win.clip_get(13)
+    if h == 0 { return .Some("") }
+    let p = Win.lock(h)
+    if p == 0 { return .Some("") }
+    defer { let _ = Win.unlock(h) }
+    let n = Win.memory_size(h)/2
+    if n == 0 || n > CLIP_MAX+1 { return .Some("") }
+    let units = Vec.filled<u16>(n,0)
+    let _ = Win.take(mut units.items.slice_mut(0,n),p,n*2)
+    let s = to_ubuntu(units[0..n])
+    if s.len() > CLIP_MAX { return .Some("") }
+    .Some(s)
+}
+
+fn write_clipboard(w: u64, data: [u8]) -> bool needs { Win } {
+    let units = to_windows(data)
+    let n = units.len()
+    if Win.clip_open(w) == 0 { return false }
+    defer { let _ = Win.clip_close() }
+    // GMEM_MOVEABLE = 2. Windows owns the memory once SetClipboardData succeeds.
+    let h = Win.alloc(2,n*2)
+    if h == 0 { return true }
+    let p = Win.lock(h)
+    if p != 0 {
+        let _ = Win.give(p,units[0..n],n*2)
+        let _ = Win.unlock(h)
+        let _ = Win.clip_clear()
+        if Win.clip_set(13,h) != 0 { return true }
+    }
+    let _ = Win.free_memory(h)
+    true
+}

@@ -1,5 +1,18 @@
 namespace host
 
+test "only a UUID is accepted as a stored screen permission" {
+    assert valid_token("0c2f7a1e-9b3d-4f6a-8e21-5d7c9ab01234")
+    for bad in ["", "0c2f7a1e-9b3d-4f6a-8e21-5d7c9ab0123", "0c2f7a1e-9b3d-4f6a-8e21-5d7c9ab0123'", "0C2F7A1E-9B3D-4F6A-8E21-5D7C9AB01234"] {
+        assert !valid_token(bad)
+    }
+}
+
+test "clipboard prefers UTF-8 text and ignores images" {
+    assert text_kind(["text/html","text/plain","text/plain;charset=utf-8"]) == "text/plain;charset=utf-8"
+    assert text_kind(["STRING","text/plain"]) == "text/plain"
+    assert text_kind(["image/png"]) == ""
+}
+
 // Stands in for Mutter: one 1920x1080 monitor at 125 percent, so 1536x864 logical.
 extern service Compositor {
     fn create(data: u64) -> u64 = "eis_new"

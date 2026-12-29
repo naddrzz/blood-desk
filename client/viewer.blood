@@ -107,7 +107,25 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
     let dragging = false
     defer { if dragging { let _ = Win.release_capture() } }
     let batch = std.bytes.Bytes.with_capacity(1024)
+    let copied = std.bytes.Bytes.new()
+    let synced = 0u32
     loop {
+        // Runs before key events, so Ctrl+V in Ubuntu already finds the new text.
+        // Windows text leaves this computer only while the viewer is in front.
+        if surface.dc != 0 && Win.active() == w && Win.clip_change() != synced {
+            let change = Win.clip_change()
+            let found = read_clipboard(w)
+            if found.is_some() {
+                synced = change
+                let s = found ?? ""
+                if !s.is_empty() {
+                    batch.clear()
+                    packet(mut batch,6,s.len().to_u32(),0)
+                    batch.push_str(s)
+                    c.write_all(batch.view_of())?
+                }
+            }
+        }
         let repaint = false
         let bounds = Bounds {}
         let _ = Win.bounds(w,mut bounds)
@@ -147,7 +165,11 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
             if n == std.u64.MAX || data.len() >= 16777244 { break }
         }
         if surface.dc == 0 && Win.ticks()-since > 110000 { return false }
-        let count = render_stream(w,mut surface,mut data)
+        let count = render_stream(w,mut surface,mut data,mut copied)
+        if !copied.is_empty() && write_clipboard(w,copied.view_of()) {
+            copied.clear()
+            synced = Win.clip_change()
+        }
         if count > 2 { return false }
         if eof && count == 0 { return surface.dc != 0 && data.is_empty() }
         if count > 0 {
@@ -178,7 +200,7 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, 
     let token = 0u64
     if Win.startup(mut token,Startup {},0) != 0 { return 2 }
     defer Win.shutdown(token)
-    let w = Win.create(0,c"BloodDesk",c"Blood Desk   /   Setujui berbagi monitor dan input di Ubuntu",0x10cf0000,90,80,1120,680,0,0,Win.module(0),0)
+    let w = Win.create(0,c"BloodDesk",c"Blood Desk   /   Menghubungkan. Setujui di Ubuntu jika diminta",0x10cf0000,90,80,1120,680,0,0,Win.module(0),0)
     if w == 0 { return 2 }
     defer { let _ = Win.destroy(w) }
     dark(w)
@@ -187,7 +209,7 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, 
         let surface = Surface {}
         defer dispose(mut surface)
         if std.sys.Env.arg(0) == .Some("--test-delta") {
-            if render_stream(w,mut surface,mut bytes) != 5 || !bytes.is_empty() { return 2 }
+            if render_stream(w,mut surface,mut bytes,mut std.bytes.Bytes.new()) != 5 || !bytes.is_empty() { return 2 }
         } else {
             let last = std.bytes.Bytes.new()
             if take_latest(mut bytes,mut last) != 1 || !bytes.is_empty() { return 2 }
@@ -195,15 +217,15 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, 
             sample_frame.push_bytes(last.view_of()[0..12])
             sample_frame.push_u64_le(0)
             sample_frame.push_bytes(last.view_of()[4..])
-            if render_stream(w,mut surface,mut sample_frame) != 1 { return 2 }
+            if render_stream(w,mut surface,mut sample_frame,mut std.bytes.Bytes.new()) != 1 { return 2 }
         }
         return if present(w,surface,fit(surface.w,surface.h,1024,600),true) { 0 } else { 3 }
     }
-    let child = std.sys.spawn_io(ssh(p,"desktop-v2"), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
+    let child = std.sys.spawn_io(ssh(p,"desktop-v3"), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
     let ok = display(w,mut child) ?? false
     std.sys.IoChild.abort(move child)
     if !ok {
-        let _ = Win.confirm(w,c"Sesi gagal. Pastikan host Ubuntu versi 0.3.0 atau lebih baru, lalu periksa izin berbagi layar dan input.",c"Blood Desk",16)
+        let _ = Win.confirm(w,c"Sesi gagal. Pastikan host Ubuntu versi 0.3.2 atau lebih baru, lalu periksa izin berbagi layar dan input.",c"Blood Desk",16)
         return 1
     }
     0

@@ -1,0 +1,111 @@
+namespace host
+
+const CLIP_MAX: u64 = 1048576
+
+@derive(Copy) struct Paste { fd: i32, serial: u32, pos: u64 = 0 }
+
+// `wire`: the viewer understands clipboard records. `granted`: the user allowed clipboard access.
+struct Clip {
+    wire: bool = false, granted: bool = false, live: bool = false,
+    want: u64 = 0, incoming: std.bytes.Bytes = std.bytes.Bytes.new(),
+    offered: std.bytes.Bytes = std.bytes.Bytes.new(), pastes: Vec<Paste> = [],
+    reader: i32 = -1, copied: std.bytes.Bytes = std.bytes.Bytes.new(), outgoing: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+fn clipboard(screen: Screen, method: std.ffi.CStr, args: str) needs { Portal } {
+    let session = screen.session.clone()
+    let _ = tell(screen.bus,DESKTOP,c"org.freedesktop.portal.Clipboard",method,"(objectpath '$session', $args)")
+}
+
+fn clipboard_fd(screen: Screen, method: std.ffi.CStr, args: str) -> i32 needs { Portal } {
+    let session = screen.session.clone()
+    open_fd(screen.bus,c"org.freedesktop.portal.Clipboard",method,"(objectpath '$session', $args)")
+}
+
+// Windows text arrived. Ubuntu apps fetch it when the user pastes.
+fn offer(screen: Screen, mut clip: Clip) needs { Portal, Media } {
+    for p in clip.pastes { let _ = Media.close(p.fd) }
+    clip.pastes.clear()
+    std.mem.swap(mut clip.offered,mut clip.incoming)
+    clip.incoming.clear()
+    if clip.granted {
+        clipboard(screen,c"SetSelection","{'mime_types': <['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain']>}")
+    }
+}
+
+fn paste(screen: Screen, mut clip: Clip, params: u64) needs { Portal } {
+    let id = Portal.child(params,2)
+    defer Portal.free(id)
+    let serial = Portal.number(id)
+    let fd = clipboard_fd(screen,c"SelectionWrite","uint32 $serial")
+    if fd < 0 { clipboard(screen,c"SelectionWriteDone","uint32 $serial, false"); return }
+    clip.pastes.push(Paste { fd: fd, serial: serial })
+}
+
+fn text_kind(kinds: Vec<str>) -> str {
+    for want in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
+        if kinds.contains(want) { return want.clone() }
+    }
+    ""
+}
+
+fn stop_reading(mut clip: Clip) needs { Media } {
+    if clip.reader >= 0 { let _ = Media.close(clip.reader) }
+    clip.reader = -1
+    clip.copied.clear()
+}
+
+// Someone copied in Ubuntu.
+fn fetch(screen: Screen, mut clip: Clip, params: u64) needs { Portal, Media } {
+    let options = Portal.child(params,1)
+    defer Portal.free(options)
+    if truth_at(options,c"session_is_owner") { return }
+    stop_reading(mut clip)
+    let list = Portal.lookup(options,c"mime_types",0)
+    if list == 0 { return }
+    defer Portal.free(list)
+    let kinds: Vec<str> = []
+    for i in 0..Portal.count(list) {
+        let v = Portal.child(list,i)
+        kinds.push(string(v))
+        Portal.free(v)
+    }
+    let kind = text_kind(kinds)
+    if !kind.is_empty() { clip.reader = clipboard_fd(screen,c"SelectionRead","'$kind'") }
+}
+
+// Moves clipboard bytes without ever blocking video or input.
+fn advance(screen: Screen, mut clip: Clip) needs { Portal, Media } {
+    let i = 0u64
+    while i < clip.pastes.len() {
+        let p = clip.pastes[i]
+        let failed = false
+        for _i in 0..16u64 {
+            if p.pos == clip.offered.len() { break }
+            let fd = PollFd { fd: p.fd, events: 4 }
+            if Media.poll(mut fd,1,0) == 0 { break }
+            let end = std.num.min(p.pos+4096,clip.offered.len())
+            let n = if (fd.returned & 4) == 0 { -1i64 } else { Media.put(p.fd,clip.offered.view_of()[p.pos..end],end-p.pos) }
+            if n <= 0 { failed = true; break }
+            p.pos += n.to_u64()
+        }
+        clip.pastes[i] = p
+        if !failed && p.pos < clip.offered.len() { i += 1; continue }
+        let _ = Media.close(p.fd)
+        let _ = clip.pastes.swap_remove(i) ?? p
+        let serial = p.serial
+        let ok = !failed
+        clipboard(screen,c"SelectionWriteDone","uint32 $serial, $ok")
+    }
+    if clip.reader < 0 { return }
+    for _i in 0..16u64 {
+        let fd = PollFd { fd: clip.reader }
+        if Media.poll(mut fd,1,0) == 0 { return }
+        let old = clip.copied.len()
+        clip.copied.resize(old+65536,0)
+        let n = Media.read(clip.reader,mut clip.copied.slice_mut(old,old+65536),65536)
+        clip.copied.truncate(if n > 0 { old+n.to_u64() } else { old })
+        if n == 0 && old != 0 { std.mem.swap(mut clip.outgoing,mut clip.copied) }
+        if n <= 0 || clip.copied.len() > CLIP_MAX { stop_reading(mut clip); return }
+    }
+}

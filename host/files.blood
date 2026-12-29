@@ -8,6 +8,39 @@ fn filename(name: str) -> bool {
     true
 }
 
+// A portal restore token is a UUID. It is quoted into a portal request, so accept nothing else.
+fn valid_token(s: str) -> bool {
+    if s.len() != 36 { return false }
+    for c in s.chars() {
+        if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c == '-') { return false }
+    }
+    true
+}
+
+fn load_token(home: str) -> str needs { std.sys.Fs } {
+    let data = std.sys.Fs.read_regular_bounded_nofollow(std.path.join(home,".config/blood-desk/restore-token"),64) ?? std.bytes.Bytes.new()
+    let token = std.text.from_utf8_slice(data.view_of()) ?? ""
+    if valid_token(token) { token } else { "" }
+}
+
+fn save_token(home: str, token: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = std.path.join(home,".config/blood-desk")
+    let path = std.path.join(dir,"restore-token")
+    if !valid_token(token) {
+        std.sys.Fs.remove(path) catch {
+            std.sys.IoError { kind, path: at } => if kind != .NotFound { fail std.sys.io(kind,at) }
+        }
+        return
+    }
+    std.sys.Fs.make_dir_all(dir)?
+    // Mode 0600.
+    let file = std.sys.AtomicFile.create(path,384)?
+    file.write_all(std.bytes.of_str(token).view_of()) catch {
+        e => { std.sys.AtomicFile.abort(move file); fail e }
+    }
+    std.sys.AtomicFile.commit(move file)?
+}
+
 fn transfer(home: str, cmd: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     if !home.starts_with("/") { return 1 }
     let dir = std.path.join(home,"BloodDesk")
