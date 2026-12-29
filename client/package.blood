@@ -2,7 +2,7 @@ Package {
     name: "desk"
     entry: "desk.main"
     ffi: Ffi {
-        symbols: ["desk_proc", "Get*", "RegisterClassExA", "DefWindowProcA", "CreateWindowExA", "Set*", "SendMessageA", "PostMessageA", "TranslateMessage", "DispatchMessageA", "Is*", "PeekMessageA", "DestroyWindow", "EnableWindow", "DeleteObject", "CreateFontA", "MessageBoxA", "ReleaseDC", "Gdip*", "SHCreateMemStream", "IUnknown_AtomicRelease", "Drag*", "LoadCursorA", "ShowWindow", "DwmSetWindowAttribute", "DrawTextA", "DrawTextW", "SelectObject", "CreateCompatibleDC", "CreateCompatibleBitmap", "BitBlt", "DeleteDC", "FillRect", "InvalidateRect", "UpdateWindow", "TrackMouseEvent", "KillTimer", "SystemParametersInfoA", "memcpy", "AdjustWindowRectEx", "MsgWaitForMultipleObjectsEx"]
-        windows: Link { libs: ["user32", "gdi32", "gdiplus", "shlwapi", "shell32", "dwmapi"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        symbols: ["desk_proc", "Get*", "RegisterClassExA", "DefWindowProcA", "CreateWindowExA", "Set*", "SendMessageA", "PostMessageA", "TranslateMessage", "DispatchMessageA", "Is*", "PeekMessageA", "DestroyWindow", "EnableWindow", "DeleteObject", "CreateFontA", "MessageBoxA", "ReleaseDC", "Gdip*", "SHCreateMemStream", "IUnknown_AtomicRelease", "Drag*", "LoadCursorA", "ShowWindow", "DwmSetWindowAttribute", "DrawTextA", "DrawTextW", "SelectObject", "CreateCompatibleDC", "CreateCompatibleBitmap", "BitBlt", "StretchBlt", "DeleteDC", "FillRect", "InvalidateRect", "UpdateWindow", "TrackMouseEvent", "KillTimer", "SystemParametersInfoA", "memcpy", "AdjustWindowRectEx", "MsgWaitForMultipleObjectsEx", "timeBeginPeriod", "timeEndPeriod", "ReleaseCapture"]
+        windows: Link { libs: ["user32", "gdi32", "gdiplus", "shlwapi", "shell32", "dwmapi", "winmm"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     }
 }

@@ -48,7 +48,7 @@ fn wait_for(obj: u64) -> u64 needs { Portal } {
     }
 }
 
-@derive(Copy) struct Screen { session: u64 = 0, node: u32 = 0, width: i32 = 0, height: i32 = 0 }
+@derive(Copy) struct Screen { session: u64 = 0, node: u32 = 0, width: i32 = 0, height: i32 = 0, delta: bool = false }
 
 fn logical_size(s: u64, node: u32, stream: u64) -> Screen needs { Portal } {
     let props = Portal.child(stream,1)
@@ -63,7 +63,7 @@ fn logical_size(s: u64, node: u32, stream: u64) -> Screen needs { Portal } {
     Screen { session: s, node: node, width: Portal.signed(x), height: Portal.signed(y) }
 }
 
-fn share(uid: u32) -> u8 needs { Portal, Media } fails { std.Malformed } {
+fn share(uid: u32, delta: bool) -> u8 needs { Portal, Media } fails { std.Malformed } {
     provide { std.mem.Arena } {
         let bus = std.ffi.CStr.from_str("unix:path=/run/user/$uid/bus")?
         if Portal.set_env(c"DBUS_SESSION_BUS_ADDRESS", bus, 1) != 0 { return 2 }
@@ -72,7 +72,8 @@ fn share(uid: u32) -> u8 needs { Portal, Media } fails { std.Malformed } {
     let p = Portal.create()
     if p == 0 { return 2 }
     defer Portal.release(p)
-    Portal.request(p, 3, 1, 0, 2, 0, Portal.callback(), 0)
+    // XDP_CURSOR_MODE_HIDDEN: the Windows pointer is already drawn locally.
+    Portal.request(p, 3, 1, 0, 1, 0, Portal.callback(), 0)
     let created = wait_for(p)
     let s = Portal.finish(p, created, 0)
     Portal.release(created)
@@ -94,5 +95,7 @@ fn share(uid: u32) -> u8 needs { Portal, Media } fails { std.Malformed } {
     let node = Portal.number(id)
     let fd = Portal.pipewire(s)
     if fd < 0 { return 4 }
-    broadcast(logical_size(s,node,stream), "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
+    let screen = logical_size(s,node,stream)
+    screen.delta = delta
+    broadcast(screen, "pipewiresrc fd=$fd path=$node do-timestamp=true", 0)?
 }

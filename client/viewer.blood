@@ -1,19 +1,20 @@
 namespace desk
 
-fn paint(w: u64, data: [u8], r: Rect, clear: bool) -> bool needs { Win } {
+fn decode(dc: u64, data: [u8], r: Rect) -> bool needs { Win } {
     let stream = Win.stream(data,data.len().to_u32())
     if stream == 0 { return false }
     defer Win.free_stream(mut stream)
     let image = 0u64
     if Win.load(stream,mut image) != 0 { return false }
     defer { let _ = Win.dispose(image) }
-    let dc = Win.dc(w)
-    if dc == 0 { return false }
-    defer { let _ = Win.free_dc(w,dc) }
+    let width = 0u32
+    let height = 0u32
+    if Win.image_width(image,mut width) != 0 || Win.image_height(image,mut height) != 0 { return false }
+    if width != r.w.to_u32() || height != r.h.to_u32() { return false }
     let g = 0u64
     if Win.graphics(dc,mut g) != 0 { return false }
     defer { let _ = Win.end(g) }
-    if clear { let _ = Win.clear(g,0xff101317) }
+    let _ = Win.interpolation(g,5)
     Win.draw(g,image,r.x,r.y,r.w,r.h) == 0
 }
 
@@ -36,6 +37,10 @@ fn packet(mut batch: std.bytes.Bytes, kind: u32, a: u32, b: u32) {
     batch.push_u32_le(b)
 }
 
+fn axis(pixel: i32, extent: i32) -> u32 {
+    ((pixel.to_u64()*65535+(extent-1).to_u64()/2)/(extent-1).to_u64()).to_u32()
+}
+
 fn handle(mut batch: std.bytes.Bytes, m: Message, r: Rect, mut held: [bool]) {
     if m.id >= 256 && m.id <= 261 && m.id != 258 && m.id != 259 {
         let code = scancode(m.data)
@@ -54,7 +59,7 @@ fn handle(mut batch: std.bytes.Bytes, m: Message, r: Rect, mut held: [bool]) {
     let y = ((m.data >> 16) & 65535).to_i32()-r.y
     let up = m.id == 514 || m.id == 517 || m.id == 520
     if x >= 0 && y >= 0 && x < r.w && y < r.h && r.w > 1 && r.h > 1 {
-        packet(mut batch,1,(x*65535/(r.w-1)).to_u32(),(y*65535/(r.h-1)).to_u32())
+        packet(mut batch,1,axis(x,r.w),axis(y,r.h))
     } else if !up { return }
     if m.id == 512 { return }
     let code = 272+(m.id-513)/3
@@ -88,27 +93,40 @@ fn take_latest(mut data: std.bytes.Bytes, mut last: std.bytes.Bytes) -> u64 {
 }
 
 fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys.IoError } {
+    let precise = Win.resolution(1) == 0
+    defer { if precise { let _ = Win.restore(1) } }
     let data = std.bytes.Bytes.new()
-    let last = std.bytes.Bytes.new()
+    let surface = Surface {}
+    defer dispose(mut surface)
     let held = Vec.filled<bool>(275,false)
     let m = Message {}
     let rect = Rect { x: 0, y: 0, w: 0, h: 0 }
     let since = Win.ticks()
     let frames = 0u64
     let active = false
+    let dragging = false
+    defer { if dragging { let _ = Win.release_capture() } }
     let batch = std.bytes.Bytes.with_capacity(1024)
-    let dropped = 0u64
     loop {
         let repaint = false
+        let bounds = Bounds {}
+        let _ = Win.bounds(w,mut bounds)
+        if surface.dc != 0 && bounds.w > 1 && bounds.h > 1 {
+            let now = fit(surface.w,surface.h,bounds.w,bounds.h)
+            if now.w != rect.w || now.h != rect.h || now.x != rect.x || now.y != rect.y { repaint = true; rect = now }
+        }
         batch.clear()
         for _i in 0..64u64 {
             if Win.peek(mut m,0,0,0,1) == 0 { break }
             if m.id == 32784 || m.id == 18 || (m.id == 260 && m.param == 115) { return true }
             if m.id == 15 || m.id == 5 { repaint = true }
-            if !last.is_empty() && Win.active() == w && (m.id >= 256 && m.id <= 261 || m.id >= 512 && m.id <= 522) {
+            if surface.dc != 0 && Win.active() == w && (m.id >= 256 && m.id <= 261 || m.id >= 512 && m.id <= 522) {
                 handle(mut batch,m,rect,mut held.items.slice_mut(0,275))
             } else { let _ = Win.dispatch(m) }
         }
+        let down = held[272] || held[273] || held[274]
+        if down && !dragging && Win.active() == w { let _ = Win.capture(w); dragging = true }
+        if dragging && (!down || Win.active() != w) { let _ = Win.release_capture(); dragging = false }
         if active && Win.active() != w {
             for i in 1..275u64 {
                 if held[i] {
@@ -121,38 +139,42 @@ fn display(w: u64, mut c: std.sys.IoChild) -> bool needs { Win } fails { std.sys
         if !batch.is_empty() { c.write_all(batch.view_of())? }
         let eof = false
         for i in 0..64u64 {
-            let timeout = if i == 0 && !repaint { 1000000u64 } else { 0u64 }
+            let timeout = if i == 0 && !repaint { if active { 1000000u64 } else { 8000000u64 } } else { 0u64 }
             let n = c.read_stdout_within(mut data,timeout) catch {
                 std.sys.IoError { kind, .. } => if kind == .TimedOut { std.u64.MAX } else { 0u64 }
             }
             if n == 0 { eof = true; break }
-            if n == std.u64.MAX || data.len() >= 16777228 { break }
+            if n == std.u64.MAX || data.len() >= 16777244 { break }
         }
-        if last.is_empty() && Win.ticks()-since > 95000 { return false }
-        let count = take_latest(mut data,mut last)
-        if count == std.u64.MAX { return false }
-        if eof && count == 0 { return !last.is_empty() && data.is_empty() }
-        if count > 0 { dropped += count-1 }
-        if last.is_empty() || (count == 0 && !repaint) { continue }
-        let sw = word(last.view_of(),4).to_i32()
-        let sh = word(last.view_of(),8).to_i32()
+        if surface.dc == 0 && Win.ticks()-since > 110000 { return false }
+        let count = render_stream(w,mut surface,mut data)
+        if count > 2 { return false }
+        if eof && count == 0 { return surface.dc != 0 && data.is_empty() }
+        if count > 0 {
+            batch.clear()
+            packet(mut batch,5,count,0)
+            c.write_all(batch.view_of())?
+        }
+        if surface.dc == 0 || (count == 0 && !repaint) { continue }
+        let sw = surface.w
+        let sh = surface.h
         let client = Bounds {}
         let _ = Win.bounds(w,mut client)
         if client.w <= 1 || client.h <= 1 { continue }
         let next = fit(sw,sh,client.w,client.h)
-        if !paint(w,last.view_of()[12..],next,repaint || next.w != rect.w || next.h != rect.h) { return false }
+        if !present(w,surface,next,repaint || next.w != rect.w || next.h != rect.h) { return false }
         if count != 0 { frames += 1 }
         if Win.ticks()-since >= 1000 {
             let fps = frames*1000/(Win.ticks()-since+1)
-            text(w,"Ubuntu   •   $sw × $sh   •   $fps fps   •   $dropped bingkai dilewati   •   Alt+F4 untuk putus")
+            text(w,"Ubuntu   |   $sw x $sh   |   $fps fps   |   Alt+F4 untuk putus")
             frames = 0
             since = Win.ticks()
-        } else if rect.w == 0 { text(w,"Ubuntu   •   $sw × $sh   •   Alt+F4 untuk putus") }
+        } else if rect.w == 0 { text(w,"Ubuntu   |   $sw x $sh   |   Alt+F4 untuk putus") }
         rect = next
     }
 }
 
-fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     let token = 0u64
     if Win.startup(mut token,Startup {},0) != 0 { return 2 }
     defer Win.shutdown(token)
@@ -161,15 +183,27 @@ fn viewer(p: Peer, sample: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs }
     defer { let _ = Win.destroy(w) }
     dark(w)
     if !sample.is_empty() {
-        let bytes = std.sys.Fs.read_regular_bounded(sample,16777228)?
-        if bytes.len() < 12 || frame_size(bytes.view_of()) != bytes.len() { return 2 }
-        return if paint(w,bytes.view_of()[12..],fit(1280,720,1024,600),true) { 0 } else { 3 }
+        let bytes = std.sys.Fs.read_regular_bounded(sample,33554432)?
+        let surface = Surface {}
+        defer dispose(mut surface)
+        if std.sys.Env.arg(0) == .Some("--test-delta") {
+            if render_stream(w,mut surface,mut bytes) != 5 || !bytes.is_empty() { return 2 }
+        } else {
+            let last = std.bytes.Bytes.new()
+            if take_latest(mut bytes,mut last) != 1 || !bytes.is_empty() { return 2 }
+            let sample_frame = std.bytes.Bytes.new()
+            sample_frame.push_bytes(last.view_of()[0..12])
+            sample_frame.push_u64_le(0)
+            sample_frame.push_bytes(last.view_of()[4..])
+            if render_stream(w,mut surface,mut sample_frame) != 1 { return 2 }
+        }
+        return if present(w,surface,fit(surface.w,surface.h,1024,600),true) { 0 } else { 3 }
     }
-    let child = std.sys.spawn_io(ssh(p,"desktop"), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
+    let child = std.sys.spawn_io(ssh(p,"desktop-v2"), std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
     let ok = display(w,mut child) ?? false
     std.sys.IoChild.abort(move child)
     if !ok {
-        let _ = Win.confirm(w,c"Sesi gagal. Periksa izin berbagi layar dan input, PipeWire dan koneksi Ubuntu.",c"Blood Desk",16)
+        let _ = Win.confirm(w,c"Sesi gagal. Pastikan host Ubuntu versi 0.3.0 atau lebih baru, lalu periksa izin berbagi layar dan input.",c"Blood Desk",16)
         return 1
     }
     0

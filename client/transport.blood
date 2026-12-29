@@ -9,7 +9,7 @@ fn ssh(p: Peer, op: str) -> std.sys.Command {
         "-oUserKnownHostsFile=~/.ssh/blood_desk_hosts", "-oGlobalKnownHostsFile=none", "-oConnectTimeout=5",
         "-oServerAliveInterval=10", "-oServerAliveCountMax=2", "${p.user}@${p.ip}", op.clone()])
     cmd.stdout = .Capture
-    if op != "desktop" { cmd.timeout_ns = 120000000000 }
+    if op != "desktop" && op != "desktop-v2" { cmd.timeout_ns = 120000000000 }
     cmd
 }
 

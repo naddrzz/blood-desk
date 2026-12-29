@@ -19,6 +19,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, Portal, Media } {
         let uid = Portal.uid()
         let cmd = std.sys.Env.var("SSH_ORIGINAL_COMMAND") ?? "status"
+        if std.sys.Env.arg(0) == .Some("--test-delta") {
+            return broadcast(Screen { delta: true },"videotestsrc pattern=ball num-buffers=5 is-live=true ! video/x-raw,width=1920,height=1080,framerate=10/1",5)?
+        }
         if std.sys.Env.arg(0) == .Some("--test-frame") {
             return broadcast(Screen {},"videotestsrc num-buffers=1 ! video/x-raw,width=1280,height=720",1)?
         }
@@ -37,7 +40,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
             if done.is_some() { return 0 }
             return 6
         }
-        if cmd == "desktop" && state == "READY" { return share(uid)? }
+        if (cmd == "desktop" || cmd == "desktop-v2") && state == "READY" { return share(uid,cmd == "desktop-v2")? }
         1
     }
 }

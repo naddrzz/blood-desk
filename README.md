@@ -1,8 +1,8 @@
-# Blood Desk 0.2.1 (pratinjau)
+# Blood Desk 0.3.0 (pratinjau)
 
-Versi 0.2.1 memperbaiki pembacaan status `loginctl` di Ubuntu dan balasan SSH di Windows. Untuk memperbarui 0.2.0, pasang `.deb` baru dengan `sudo apt install ./blood-desk-host_0.2.1_amd64.deb`, lalu buka klien baru di Windows. Pertahankan kunci yang sudah dipasangkan. Pastikan `AllowUsers` merujuk ke pemilik desktop, bukan `root`.
+Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.0_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.0 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.0 memerlukan host 0.3.0 untuk membuka layar. Host baru masih menerima klien 0.2.1.
 
-Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire dan GStreamer mengirim bingkai JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
+Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, libportal meminta izin berbagi satu monitor, mouse, dan keyboard. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
 **Batas utama:** koneksi desktop memerlukan pemilik sesi GNOME Wayland yang sudah login, membuka kunci, dan menyetujui permintaan di Ubuntu. GDM, layar terkunci, BIOS, dan pembuka enkripsi disk belum bisa dikendalikan. Layanan yang aktif sejak boot menyediakan pemeriksaan status, akses folder transfer dan permintaan daya sesuai izin. Jangan andalkan versi ini sebagai satu-satunya akses ke mesin tanpa operator.
 
@@ -36,7 +36,7 @@ Salin **hanya `blood_desk.pub`** ke folder home Ubuntu lewat media tepercaya. Ca
 Letakkan paket `.deb` di folder aktif terminal. Ketergantungan `openssh-server` dapat mengaktifkan SSH umum di port 22 pada instalasi baru. Periksa kebijakan firewall sebelum memasang. Blood Desk hanya memerlukan port TCP 48222. Bila SSH umum belum terpasang dan tidak diperlukan, cegah aktivasi otomatis dengan `sudo systemctl mask ssh.socket ssh.service` sebelum memasang. Jangan lakukan ini bila layanan tersebut sedang digunakan.
 
 ```bash
-sudo apt install ./blood-desk-host_0.2.1_amd64.deb
+sudo apt install ./blood-desk-host_0.3.0_amd64.deb
 ssh-keygen -lf "$HOME/blood_desk.pub"
 ```
 
@@ -94,7 +94,7 @@ Salin satu baris hasil `awk` dari konsol Ubuntu lewat jalur tepercaya. Di Window
 
 Tab **Aktivitas** menyimpan lima hasil operasi terbaru selama jendela terbuka. Gunakan Tab untuk berpindah kontrol dan Enter di kolom koneksi untuk membuka desktop. Animasi tombol, penanda tab, dan status mengikuti pengaturan efek animasi Windows.
 
-Saat beberapa bingkai tiba sekaligus, klien hanya membuka JPEG lengkap terakhir. Jumlah bingkai yang dilewati tertera pada judul penampil. Host memeriksa input ketika jalur video penuh. Pengukuran latensi nyata memerlukan kedua perangkat.
+Penampil memakai kursor Windows. Ubuntu diminta menyembunyikan kursor dari video sehingga bentuk kursor dan gerakan mouse lokal di laptop tidak tercermin pada penampil. Setelah gambar pertama, host hanya mengirim persegi panjang yang mencakup piksel yang berubah. Host menunggu konfirmasi penerimaan setelah dua pembaruan dan tetap melayani input. Saat isi layar diam tidak ada gambar baru. FPS di judul dihitung saat gambar diperbarui. Gerakan seluruh layar seperti scroll cepat tetap dapat memerlukan gambar penuh.
 
 ## Diagnostik dan pencabutan
 
@@ -131,9 +131,10 @@ mt.exe -nologo -manifest deploy\controls.manifest '-inputresource:dist\BloodDesk
 Ubuntu 26.04 x64, dari root repositori:
 
 ```bash
-sudo apt install clang lld make libportal-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire
+sudo apt install clang lld make libportal-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-pipewire libturbojpeg0-dev
 make deb
 ./dist/blood-desk-host --test-frame > sample.bin
+./dist/blood-desk-host --test-delta > delta.bin
 ```
 
-Salin `sample.bin` ke Windows. `BloodDesk.exe --test-frame sample.bin` membuka bingkai uji sesaat dan keluar dengan kode 0 jika berhasil. Uji sintetik ini tidak mengukur latensi. Uji langsung pada dua komputer masih diperlukan untuk portal, input, performa jaringan, daya dan siklus boot. Versi ini belum memakai encoder GPU atau bitrate adaptif.
+Salin kedua berkas ke Windows. `BloodDesk.exe --test-frame sample.bin` membuka bingkai penuh. `BloodDesk.exe --test-delta delta.bin` menyusun lima pembaruan. Kode keluar 0 berarti penggambaran berhasil. Uji sintetik ini tidak mengukur latensi. Uji langsung pada dua komputer masih diperlukan untuk portal, input, performa jaringan, daya dan siklus boot. Versi ini belum memakai encoder GPU atau bitrate adaptif.

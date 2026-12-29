@@ -9,6 +9,12 @@ namespace host
 }
 
 extern service Media {
+    fn encoder() -> u64 = "tjInitCompress"
+    fn destroy(enc: u64) -> i32 = "tjDestroy"
+    fn encode(enc: u64, @ptr pixels: [u8], w: i32, pitch: i32, h: i32, fmt: i32, mut out: u64, mut len: u64, subsampling: i32, quality: i32, flags: i32) -> i32 = "tjCompress2"
+    fn release_jpeg(ptr: u64) = "tjFree"
+    fn copy(@ptr mut target: [u8], src: u64, n: u64) -> u64 = "memcpy"
+    fn compare(@ptr a: [u8], @ptr b: [u8], len: u64) -> i32 = "memcmp"
     fn init(argc: u64, argv: u64) = "gst_init"
     fn parse(line: std.ffi.CStr, mut error: u64) -> u64 = "gst_parse_launch"
     fn sink(p: u64, name: std.ffi.CStr) -> u64 = "gst_bin_get_by_name"
@@ -34,20 +40,24 @@ fn word(v: [u8], i: u64) -> u32 {
     v[i].to_u32() | (v[i+1].to_u32() << 8) | (v[i+2].to_u32() << 16) | (v[i+3].to_u32() << 24)
 }
 
-fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut pos: u64) -> bool needs { Portal, Media } {
+fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut flow: Flow) -> bool needs { Portal, Media } {
     let fd = PollFd {}
     for _i in 0..64u64 {
         let rc = Media.poll(mut fd, 1, 0)
         if rc == 0 { return true }
         if rc < 0 { return false }
-        let n = Media.read(0, mut data[pos..12], 12-pos)
+        let n = Media.read(0, mut data[flow.pos..12], 12-flow.pos)
         if n <= 0 { return false }
-        pos += n.to_u64()
-        if pos < 12 { continue }
-        pos = 0
+        flow.pos += n.to_u64()
+        if flow.pos < 12 { continue }
+        flow.pos = 0
         let kind = word(data,0)
         let a = word(data,4)
         let b = word(data,8)
+        if kind == 5 {
+            if !acknowledge(mut flow,a,b) { return false }
+            continue
+        }
         if !valid_event(kind,a,b) { return false }
         match kind {
             1 => Portal.position(s,node,a.to_f64()*(w-1).to_f64()/65535.0,b.to_f64()*(h-1).to_f64()/65535.0)
@@ -60,7 +70,7 @@ fn input(s: u64, node: u32, w: i32, h: i32, mut data: [u8], mut pos: u64) -> boo
     true
 }
 
-fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut pos: u64) -> bool needs { Portal, Media } {
+fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut flow: Flow) -> bool needs { Portal, Media } {
     let pair = Channels { reader: if screen.session == 0 { -1 } else { 0 } }
     let offset = 0u64
     while offset < bytes.len() {
@@ -69,7 +79,7 @@ fn send_frame(screen: Screen, w: i32, h: i32, bytes: [u8], mut data: [u8], mut p
         if screen.session != 0 {
             while Portal.pump(0,0) != 0 {}
             if Portal.state(screen.session) != 1 { return false }
-            if pair.readable != 0 && !input(screen.session,screen.node,w,h,mut data,mut pos) { return false }
+            if pair.readable != 0 && !input(screen.session,screen.node,w,h,mut data,mut flow) { return false }
         }
         if (pair.writable & 4) == 0 { continue }
         // A larger blocking write can stall input even after POLLOUT. Linux PIPE_BUF = 4096.
@@ -86,7 +96,8 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
     Media.init(0,0)
     let err = 0u64
     let pipe = provide { std.mem.Arena } {
-        let line = "$source ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! video/x-raw,format=Y444 ! jpegenc quality=93 ! appsink name=frames sync=false max-buffers=1 drop=true"
+        let format = if screen.delta { "video/x-raw,format=BGRx" } else { "video/x-raw,format=Y444 ! jpegenc quality=93" }
+        let line = "$source ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! $format ! appsink name=frames sync=false max-buffers=1 drop=true enable-last-sample=false"
         Media.parse(std.ffi.CStr.from_str(line)?, mut err)
     }
     if pipe == 0 { return 5 }
@@ -97,7 +108,11 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
     defer Portal.release(sink)
     if Media.state(pipe,4) == 0 { return 5 }
     defer { let _ = Media.state(pipe,1) }
-    let pos = 0u64
+    let flow = Flow { delta: screen.delta }
+    let enc = if screen.delta { Media.encoder() } else { 0u64 }
+    if screen.delta && enc == 0 { return 5 }
+    defer { if enc != 0 { let _ = Media.destroy(enc) } }
+    let pixels = Pixels {}
     let data = Vec.filled<u8>(12,0)
     let w = 0i32
     let h = 0i32
@@ -110,7 +125,12 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
             if Portal.state(s) != 1 { return 3 }
             let width = if screen.width > 0 { screen.width } else { w }
             let height = if screen.height > 0 { screen.height } else { h }
-            if w > 0 && !input(s,screen.node,width,height,mut data.items.slice_mut(0,12),mut pos) { return 0 }
+            if w > 0 && !input(s,screen.node,width,height,mut data.items.slice_mut(0,12),mut flow) { return 0 }
+            if blocked(flow) {
+                let fd = PollFd {}
+                if Media.poll(mut fd,1,5) < 0 { return 5 }
+                continue
+            }
         }
         let sample = Media.pull(sink,1000000)
         if sample == 0 {
@@ -122,17 +142,28 @@ fn broadcast(screen: Screen, source: str, limit: u64) -> u8 needs { Portal, Medi
         if Media.integer(info,c"width",mut w) == 0 || Media.integer(info,c"height",mut h) == 0 { return 5 }
         let buf = Media.buffer(sample)
         let len = Media.size(buf)
-        if len == 0 || len > 16777216 { return 5 }
+        if w <= 0 || h <= 0 || w > 8192 || h > 8192 || w*h > 16777216 { return 5 }
         frame.clear()
-        frame.push_u32_le(len.to_u32())
-        frame.push_u32_le(w.to_u32())
-        frame.push_u32_le(h.to_u32())
+        if screen.delta {
+            let bytes = w.to_u64()*h.to_u64()*4
+            if len != bytes { return 5 }
+            if pixels.now.len() != bytes { pixels.now = Vec.filled<u8>(bytes,0) }
+            if Media.extract(buf,0,mut pixels.now.items.slice_mut(0,bytes),bytes) != bytes { return 5 }
+            if !compress(enc,mut pixels,w.to_u64(),h.to_u64(),mut frame) { return 5 }
+            if frame.is_empty() { continue }
+        } else {
+            if len == 0 || len > 16777216 { return 5 }
+            frame.push_u32_le(len.to_u32())
+            frame.push_u32_le(w.to_u32())
+            frame.push_u32_le(h.to_u32())
+            frame.resize(len+12,0)
+            if Media.extract(buf,0,mut frame.slice_mut(12,len+12),len) != len { return 5 }
+        }
         if sent == 0 { let _ = Portal.alarm(0) }
-        frame.resize(len+12,0)
-        if Media.extract(buf,0,mut frame.slice_mut(12,len+12),len) != len { return 5 }
         let width = if screen.width > 0 { screen.width } else { w }
         let height = if screen.height > 0 { screen.height } else { h }
-        if !send_frame(screen,width,height,frame.view_of(),mut data.items.slice_mut(0,12),mut pos) { return 5 }
+        if !send_frame(screen,width,height,frame.view_of(),mut data.items.slice_mut(0,12),mut flow) { return 5 }
+        if screen.delta && s != 0 { flow.pending += 1 }
         sent += 1
         if sent == limit { return 0 }
     }

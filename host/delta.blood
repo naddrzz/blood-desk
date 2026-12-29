@@ -1,0 +1,67 @@
+namespace host
+
+@derive(Copy) struct Flow { delta: bool, pending: u32 = 0, pos: u64 = 0 }
+@derive(Copy) struct Area { x: u64 = 0, y: u64 = 0, w: u64 = 0, h: u64 = 0 }
+struct Pixels { now: Vec<u8> = [], previous: Vec<u8> = [], width: u64 = 0 }
+
+fn blocked(flow: Flow) -> bool { flow.delta && flow.pending >= 2 }
+
+fn acknowledge(mut flow: Flow, count: u32, reserved: u32) -> bool {
+    if !flow.delta || count == 0 || count > flow.pending || reserved != 0 { return false }
+    flow.pending -= count
+    true
+}
+
+// Compare whole rows first. Only scan blocks outside the known dirty rectangle.
+fn damage(prev: [u8], now: [u8], w: u64, h: u64) -> Area needs { Media } {
+    let left = w
+    let right = 0u64
+    let top = h
+    let bottom = 0u64
+    for y in 0..h {
+        let start = y*w*4
+        let end = start+w*4
+        if Media.compare(prev[start..end],now[start..end],w*4) == 0 { continue }
+        top = std.num.min(top,y)
+        bottom = y+1
+        let x = 0u64
+        while x < left {
+            let a = start+x*4
+            let b = std.num.min(a+128,end)
+            if Media.compare(prev[a..b],now[a..b],b-a) != 0 { left = x; break }
+            x += 32
+        }
+        x = w
+        while x > right {
+            let b = start+x*4
+            let a = start+((x-1)/32)*128
+            if Media.compare(prev[a..b],now[a..b],b-a) != 0 { right = x; break }
+            x = (a-start)/4
+        }
+    }
+    if bottom == 0 { return Area {} }
+    top = top/8*8
+    bottom = std.num.min(h,(bottom+7)/8*8)
+    Area { x: left,y: top,w: right-left,h: bottom-top }
+}
+
+fn compress(enc: u64, mut pixels: Pixels, w: u64, h: u64, mut frame: std.bytes.Bytes) -> bool needs { Media } {
+    if w == 0 || h == 0 || w > 8192 || h > 8192 || pixels.now.len() != w*h*4 { return false }
+    let area = if pixels.width != w || pixels.previous.len() != pixels.now.len() {
+        Area { w: w,h: h }
+    } else { damage(pixels.previous,pixels.now,w,h) }
+    if area.w == 0 { return true }
+    let start = (area.y*w+area.x)*4
+    let jpeg = 0u64
+    let len = 0u64
+    // TJPF_BGRX = 3, TJSAMP_444 = 0. Pitch stays at the full desktop width.
+    let rc = Media.encode(enc,pixels.now[start..],area.w.to_i32(),(w*4).to_i32(),area.h.to_i32(),3,mut jpeg,mut len,0,93,0)
+    defer { if jpeg != 0 { Media.release_jpeg(jpeg) } }
+    if rc != 0 || jpeg == 0 || len == 0 || len > 16777216 { return false }
+    for n in [len,w,h,area.x,area.y,area.w,area.h] { frame.push_u32_le(n.to_u32()) }
+    frame.resize(28+len,0)
+    let _ = Media.copy(mut frame.slice_mut(28,28+len),jpeg,len)
+    std.mem.swap(mut pixels.now,mut pixels.previous)
+    pixels.width = w
+    true
+}

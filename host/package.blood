@@ -2,7 +2,7 @@ Package {
     name: "host"
     entry: "host.main"
     ffi: Ffi {
-        symbols: ["getuid", "setenv", "poll", "read", "write", "pipe2", "close", "xdp_*", "g_*", "gst_*", "desk_ready", "alarm"]
-        linux: Link { libs: ["portal", "glib-2.0", "gobject-2.0", "gstapp-1.0", "gstreamer-1.0"] }
+        symbols: ["getuid", "setenv", "poll", "read", "write", "pipe2", "close", "xdp_*", "g_*", "gst_*", "desk_ready", "alarm", "tjInitCompress", "tjDestroy", "tjCompress2", "tjFree", "memcpy", "memcmp"]
+        linux: Link { libs: ["portal", "glib-2.0", "gobject-2.0", "gstapp-1.0", "gstreamer-1.0", "turbojpeg"] }
     }
 }

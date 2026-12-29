@@ -18,6 +18,22 @@ fn frame_size(v: [u8]) -> u64 {
     size+12
 }
 
+// Length, desktop width/height, patch x/y/width/height, then one JPEG.
+fn patch_size(v: [u8]) -> u64 {
+    if v.len() < 28 { return 0 }
+    let len = word(v,0).to_u64()
+    let w = word(v,4).to_u64()
+    let h = word(v,8).to_u64()
+    let x = word(v,12).to_u64()
+    let y = word(v,16).to_u64()
+    let width = word(v,20).to_u64()
+    let height = word(v,24).to_u64()
+    if w == 0 || h == 0 || w > 8192 || h > 8192 || w*h > 16777216 { return std.u64.MAX }
+    if len == 0 || len > 16777216 || width == 0 || height == 0 || x+width > w || y+height > h { return std.u64.MAX }
+    if v.len() < len+28 { return 0 }
+    len+28
+}
+
 fn safe(name: str) -> bool {
     if name.is_empty() || name.len() > 240 || name.starts_with(".") || name.ends_with(".") || name.trim() != name { return false }
     for c in name.chars() {

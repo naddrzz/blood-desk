@@ -1,5 +1,32 @@
 namespace host
 
+test "a small change on a 1080p desktop needs only the affected blocks" {
+    provide { Media } {
+    let size = 1920u64*1080*4
+    let prev = Vec.filled<u8>(size,0)
+    let pixels = Vec.filled<u8>(size,0)
+    assert damage(prev,pixels,1920,1080).w == 0
+    pixels[(540*1920+960)*4] = 255
+    let area = damage(prev,pixels,1920,1080)
+    assert area.x <= 960 && area.y <= 540 && area.x+area.w > 960 && area.y+area.h > 540
+    assert area.w <= 64 && area.h <= 16
+    pixels[size-2] = 255
+    let end = damage(prev,pixels,1920,1080)
+    assert end.x+end.w == 1920 && end.y+end.h == 1080
+    }
+}
+
+test "no third frame in flight before the first acknowledgement" {
+    let flow = Flow { delta: true, pending: 2 }
+    assert blocked(flow)
+    assert acknowledge(mut flow,1,0) && !blocked(flow)
+    assert !acknowledge(mut flow,2,0)
+    assert !acknowledge(mut flow,0,0)
+    assert acknowledge(mut flow,1,0)
+    assert !acknowledge(mut flow,1,0)
+    assert !acknowledge(mut flow,1,2)
+}
+
 layer SeatFixture: std.sys.Process {
     fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
         assert cmd.program == "/usr/bin/loginctl"

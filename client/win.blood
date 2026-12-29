@@ -15,6 +15,16 @@ namespace desk
 @derive(Copy) @repr(C) struct Startup { version: u64 = 1, callback: u64 = 0, options: u64 = 0 }
 
 extern service Win {
+    fn resolution(ms: u32) -> u32 = "timeBeginPeriod"
+    fn restore(ms: u32) -> u32 = "timeEndPeriod"
+    fn capture(w: u64) -> u64 = "SetCapture"
+    fn release_capture() -> i32 = "ReleaseCapture"
+    fn stretch(dc: u64,x: i32,y: i32,w: i32,h: i32,source: u64,sx: i32,sy: i32,sw: i32,sh: i32,rop: u32) -> i32 = "StretchBlt"
+    fn mode(dc: u64,mode: i32) -> i32 = "SetStretchBltMode"
+    fn origin(dc: u64,x: i32,y: i32,old: u64) -> i32 = "SetBrushOrgEx"
+    fn image_width(image: u64,mut size: u32) -> i32 = "GdipGetImageWidth"
+    fn image_height(image: u64,mut size: u32) -> i32 = "GdipGetImageHeight"
+    fn interpolation(g: u64,mode: i32) -> i32 = "GdipSetInterpolationMode"
     fn attrib(w: u64, key: u32, mut n: u32, size: u32) -> i32 = "DwmSetWindowAttribute"
     fn adjust(mut rect: Bounds, style: u32, menu: i32, ex: u32) -> i32 = "AdjustWindowRectEx"
     fn show(w: u64, how: i32) -> i32 = "ShowWindow"
@@ -90,7 +100,6 @@ extern service Win {
     fn dc(w: u64) -> u64 = "GetDC"
     fn free_dc(w: u64, dc: u64) -> i32 = "ReleaseDC"
     fn graphics(dc: u64, mut g: u64) -> i32 = "GdipCreateFromHDC"
-    fn clear(g: u64, color: u32) -> i32 = "GdipGraphicsClear"
     fn draw(g: u64, image: u64, x: i32, y: i32, w: i32, h: i32) -> i32 = "GdipDrawImageRectI"
     fn end(g: u64) -> i32 = "GdipDeleteGraphics"
 }

@@ -1,10 +1,39 @@
 namespace desk
 
+test "1920 by 991 viewer maps the exact visible edges of a 1080p desktop" {
+    let rect = fit(1920,1080,1920,991)
+    assert rect.x == 79 && rect.w == 1761 && rect.h == 991
+    let held = Vec.filled<bool>(275,false)
+    let batch = std.bytes.Bytes.new()
+    handle(mut batch,Message { id: 512,data: 78 },rect,mut held.items.slice_mut(0,275))
+    assert batch.is_empty()
+    handle(mut batch,Message { id: 512,data: 79 },rect,mut held.items.slice_mut(0,275))
+    assert word(batch.view_of(),4) == 0
+    handle(mut batch,Message { id: 513,data: (990u64 << 16) | 1839 },rect,mut held.items.slice_mut(0,275))
+    assert word(batch.view_of(),4) == 65535 && word(batch.view_of(),8) == 65535
+    assert word(batch.view_of(),12) == 2 && word(batch.view_of(),16) == 272
+    assert axis(880,1761) == 32768 && axis(495,991) == 32768
+}
+
+test "only complete patches inside a valid desktop can update the backing image" {
+    let patch = std.bytes.Bytes.new()
+    for n in [3u32,1920,1080,1888,1072,32,8] { patch.push_u32_le(n) }
+    assert patch_size(patch.view_of()) == 0
+    patch.push_bytes([1,2,3])
+    assert patch_size(patch.view_of()) == 31
+    patch.truncate(20)
+    patch.push_u32_le(33)
+    patch.push_u32_le(8)
+    patch.push_bytes([1,2,3])
+    assert patch_size(patch.view_of()) == std.u64.MAX
+}
+
 test "SSH captures host status, file data and upload acknowledgements" {
     let p = Peer { user: "demo", ip: "192.168.1.25", home: r"C:\Users\demo" }
-    for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop"] {
+    for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop", "desktop-v2"] {
         assert ssh(p,op).stdout == .Capture
     }
+    assert ssh(p,"desktop-v2").timeout_ns == 0
 }
 
 test "keep the latest five activities without connection details" {
