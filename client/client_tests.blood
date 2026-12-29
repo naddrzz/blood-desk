@@ -52,6 +52,22 @@ test "copied text keeps every character and uses each system's line ending" {
     assert mixed.len() == 5
 }
 
+test "the last working connection is remembered and a damaged file is ignored" {
+    provide { std.sys.MemFs } {
+        let home = r"C:\Users\demo"
+        assert load_peer(home).ip == ""
+        for ip in ["192.168.1.25", "100.80.1.2"] {
+            assert (try save_peer(Peer { user: "demo", ip: ip.clone(), home: home.clone() })).is_ok()
+            let last = load_peer(home)
+            assert last.user == "demo" && last.ip == ip
+        }
+        for bad in ["", "demo", "demo@8.8.8.8", "-oProxyCommand=x@192.168.1.25", "demo@192.168.1.25@x", "demo@192.168.1.25\n"] {
+            assert (try std.sys.Fs.write(peer_file(home),std.bytes.of_str(bad))).is_ok()
+            assert load_peer(home).ip == "" && load_peer(home).user == ""
+        }
+    }
+}
+
 test "SSH captures host status, file data and upload acknowledgements" {
     let p = Peer { user: "demo", ip: "192.168.1.25", home: r"C:\Users\demo" }
     for op in ["status", "list", "get readme.txt", "put 3 sample.txt", "desktop", "desktop-v3"] {

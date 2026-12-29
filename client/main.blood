@@ -170,6 +170,7 @@ fn request(p: Peer, ui: Panel, job: Work) -> Option<str> needs { Win, std.sys.Pr
             Option<str>.None
         } else { std.tasks.Task.join_ok(move pending) }
     }
+    if result.is_some() { let _ = Win.store(w,c"reached",1) }
     result
 }
 
@@ -264,6 +265,9 @@ fn manage(home: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, std.tasks.T
     let _ = Win.store(w,c"small",mini)
     let _ = Win.store(w,c"strong",strong)
     let ui = panel(w,f,h,strong,small)
+    let last = load_peer(home)
+    text_plain(ui.ip,last.ip)
+    text_plain(ui.user,last.user)
     let _ = Win.show(w,5)
     let _ = Win.focus(ui.ip)
     let files: Vec<str> = []
@@ -320,7 +324,9 @@ fn manage(home: str) -> u8 needs { Win, std.sys.Process, std.sys.Fs, std.tasks.T
                 text_plain(ui.status,"Menghubungi Ubuntu…")
                 let _ = Win.update(ui.status)
             }
+            let _ = Win.store(w,c"reached",0)
             let result = action(p,ui,id,drop,mut files)
+            if Win.prop(w,c"reached") == 1 && (try save_peer(p)).is_err() { result = "$result IP tidak dapat disimpan di Windows." }
             let bad = route(p.ip).is_empty() || !account(p.user) || result.contains("gagal") || result.starts_with("Tidak dapat")
             let _ = Win.store(ui.status,c"error",if bad { 1 } else { 0 })
             if mouse || drop != 0 { text(ui.status,result) } else { let _ = Win.store(ui.status,c"fade",0); text_plain(ui.status,result) }

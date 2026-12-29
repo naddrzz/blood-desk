@@ -1,8 +1,8 @@
-# Blood Desk 0.3.2 (pratinjau)
+# Blood Desk 0.3.3 (pratinjau)
 
-Versi 0.3.2 menyimpan izin berbagi layar sehingga Ubuntu cukup ditanya sekali, dan menyalin teks dua arah antara Windows dan Ubuntu. Perbarui host dan klien.
+Versi 0.3.2 menyimpan izin berbagi layar sehingga Ubuntu cukup ditanya sekali, dan menyalin teks dua arah antara Windows dan Ubuntu. Perbarui host dan klien. Versi 0.3.3 hanya mengubah klien Windows: IP dan akun terakhir yang berhasil terhubung terisi otomatis. Host 0.3.2 tetap dipakai.
 
-Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.2_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.2 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.2 memerlukan host 0.3.2 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1 dan 0.3.0, tanpa salin teks.
+Untuk memperbarui, tutup penampil lama dan pasang `sudo apt install ./blood-desk-host_0.3.2_amd64.deb` dari folder paket di Ubuntu. Jalankan `sudo systemctl daemon-reload`, lalu buka klien 0.3.3 di Windows. Pertahankan konfigurasi lokal dan kunci yang sudah dipasangkan. Klien 0.3.3 memerlukan host 0.3.2 atau lebih baru untuk membuka layar. Host baru masih menerima klien 0.2.1 dan 0.3.0, tanpa salin teks.
 
 Klien Windows x64 dan host Ubuntu Desktop 26.04 x64. Semua kode aplikasi ditulis dengan Blood 0.0.26. Windows menggunakan Win32 dan GDI+. Di Ubuntu, portal desktop GNOME meminta izin berbagi satu monitor, mouse, keyboard, dan papan klip. Input dikirim lewat libei. PipeWire, GStreamer dan TurboJPEG mengirim gambar JPEG 4:4:4 kualitas 93 pada resolusi sumber. OpenSSH sistem melindungi lalu lintas.
 
@@ -89,7 +89,7 @@ Jangan teruskan port dari router. Jika alamat berubah, perbarui daftar di `sshd_
 
 Salin satu baris hasil `awk` dari konsol Ubuntu lewat jalur tepercaya. Di Windows simpan baris lengkap, dimulai `blood-desk ssh-ed25519 `, sebagai teks ASCII di `%USERPROFILE%\.ssh\blood_desk_hosts` tanpa ekstensi `.txt`. Satu identitas host berlaku untuk kedua IP Ubuntu. Jika kunci berubah, periksa langsung di Ubuntu sebelum mengganti berkas.
 
-1. Buka `BloodDesk.exe`. Isi **IP Ubuntu** (LAN privat atau Tailscale `100.64.0.0/10`) dan nama akun Ubuntu. Tekan **Periksa**. LAN dapat digunakan saat Tailscale mati.
+1. Buka `BloodDesk.exe`. Isi **IP Ubuntu** (LAN privat atau Tailscale `100.64.0.0/10`) dan nama akun Ubuntu. Tekan **Periksa**. Koneksi terakhir yang berhasil disimpan di `%USERPROFILE%\AppData\Local\BloodDesk\connection.txt` dan terisi otomatis berikutnya. LAN dapat digunakan saat Tailscale mati.
 2. Tekan **Buka desktop**. Pertama kali, di Ubuntu pilih monitor fisik, nyalakan **Izinkan Interaksi Jarak Jauh**, biarkan **Ingat pilihan ini** dan akses papan klip aktif, lalu tekan **Bagikan** dalam 90 detik. Koneksi berikutnya langsung terbuka. Ubuntu bertanya lagi bila monitor yang diingat tidak ada. Ukuran gambar mengikuti jendela dengan rasio asli. `Alt+F4` menutup penampil. Pintasan yang diambil Windows tidak diteruskan.
 3. Di tab **Berkas**, jatuhkan berkas Explorer ke jendela utama untuk mengirim. Untuk mengunduh, letakkan berkas di `~/BloodDesk` di Ubuntu, tekan **Muat ulang**, lalu tarik item ke area **Simpan di Windows** atau tekan **Unduh pilihan**. Tujuannya `%USERPROFILE%\BloodDesk`. Berkas biasa hingga 64 MiB; nama yang sudah ada ditolak. Selama transfer, kontrol untuk permintaan lain dinonaktifkan. Penampil berjalan terpisah. Tidak ada drop langsung ke aplikasi Wayland.
 4. **Mulai ulang** dan **Matikan** meminta konfirmasi, lalu memanggil `systemctl` dengan izin akun tersebut. Kebijakan Ubuntu dapat menolak permintaan dari SSH. Dalam sesi aktif, gunakan menu daya GNOME atau konfirmasi admin Ubuntu sesuai kebutuhan. Blood Desk tidak memberikan hak root otomatis.
