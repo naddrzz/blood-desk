@@ -59,7 +59,9 @@ sudo systemctl restart NetworkManager
 
 ## Setup
 
-You need Windows x64 with the OpenSSH client, and Ubuntu Desktop 26.04 x64 running GNOME on Wayland. Build both programs first, as described in [Building](#building).
+You need Windows x64 with the OpenSSH client, and Ubuntu Desktop 26.04 x64 running GNOME on Wayland.
+
+Download `BloodDesk.exe` for Windows and `blood-desk-host_0.3.2_amd64.deb` for Ubuntu from the [releases page](https://github.com/naddrzz/blood-desk/releases), or [build them yourself](#building). The exe isn't signed, so Windows may warn you the first time you open it. `SHA256SUMS.txt` on the same page lets you check both downloads.
 
 ### 1. Create a key on Windows
 
